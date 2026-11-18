@@ -1,0 +1,7 @@
+{
+  "java.jdt.ls.lombokSupport.enabled": true,
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.import.gradle.enabled": true,
+  "java.import.maven.enabled": true,
+  "typescript.tsdk": "node_modules/typescript/lib"
+}

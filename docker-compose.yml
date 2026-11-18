@@ -1,0 +1,98 @@
+services:
+
+  # --------------------------------------------------------------------------
+  # Imagen 1: Base de Datos MySQL 8.0
+  # --------------------------------------------------------------------------
+  citas-db:
+    image: mysql:8.0
+    container_name: citas-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: centro_medico_db
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${DB_USER:-medico_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-medico_pass123}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - citas_mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # --------------------------------------------------------------------------
+  # Imagen 2: Backend Spring Boot (Java 21)
+  # --------------------------------------------------------------------------
+  citas-backend:
+    build:
+      context: ./citas-backend
+      dockerfile: Dockerfile
+    image: citas-backend:latest
+    container_name: citas-backend
+    restart: unless-stopped
+    depends_on:
+      citas-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://citas-db:3306/centro_medico_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_EXPIRATION: 86400000
+    ports:
+      - "8080:8080"
+    networks:
+      - medical-network
+
+  # --------------------------------------------------------------------------
+  # Imagen 3: Agente Inteligente & Servidor MCP (Node.js)
+  # --------------------------------------------------------------------------
+  citas-mcp-agent:
+    build:
+      context: ./citas-mcp-agent
+      dockerfile: Dockerfile
+    image: citas-mcp-agent:latest
+    container_name: citas-mcp-agent
+    restart: unless-stopped
+    depends_on:
+      - citas-backend
+    environment:
+      PORT: 3001
+      BACKEND_URL: http://citas-backend:8080/api/v1
+    ports:
+      - "3001:3001"
+    networks:
+      - medical-network
+
+  # --------------------------------------------------------------------------
+  # Imagen 4: Frontend React (Nginx Alpine)
+  # --------------------------------------------------------------------------
+  citas-frontend:
+    build:
+      context: ./citas-frontend
+      dockerfile: Dockerfile
+    image: citas-frontend:latest
+    container_name: citas-frontend
+    restart: unless-stopped
+    depends_on:
+      - citas-backend
+      - citas-mcp-agent
+    ports:
+      - "80:80"
+      - "3000:80"
+    networks:
+      - medical-network
+
+networks:
+  medical-network:
+    driver: bridge
+
+volumes:
+  citas_mysql_data:
+    driver: local

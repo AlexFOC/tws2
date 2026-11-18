@@ -1,0 +1,66 @@
+name: Integración Continua (CI)
+
+on:
+  push:
+    branches: [ "main", "master", "develop" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  backend-build:
+    name: Compilar y Testear Backend (Spring Boot 3.4 / Java 21)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Java 21 (Eclipse Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Otorgar permisos de ejecución a gradlew
+        run: chmod +x citas-backend/gradlew
+
+      - name: Compilar y ejecutar pruebas con Gradle
+        run: |
+          cd citas-backend
+          ./gradlew clean test build
+
+  frontend-build:
+    name: Compilar Frontend (React 19 + TypeScript + Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: citas-frontend/package-lock.json
+
+      - name: Instalar dependencias y compilar
+        run: |
+          cd citas-frontend
+          npm ci
+          npm run build
+
+  mcp-agent-build:
+    name: Compilar Servicio MCP y Agente Inteligente
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: citas-mcp-agent/package-lock.json
+
+      - name: Instalar dependencias y compilar TypeScript
+        run: |
+          cd citas-mcp-agent
+          npm ci
+          npm run build
