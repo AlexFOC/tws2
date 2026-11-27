@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import axios from 'axios'
 import { Send, Bot, User, ShieldCheck, Sparkles } from 'lucide-react'
+import { ChatMessageText } from '../components/ChatMessageText'
+import { streamChatMessage } from '../lib/chatStream'
 
 interface Mensaje {
   id: string
@@ -23,6 +24,7 @@ export default function ChatPage() {
     }
   ])
   const [input, setInput] = useState('')
+  const [contexto, setContexto] = useState<any>({})
   const [cargando, setCargando] = useState(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
@@ -31,10 +33,11 @@ export default function ChatPage() {
   }, [mensajes])
 
   const sugerencias = [
-    '¿Qué médicos atienden en Cardiología?',
-    'Quiero ver horarios disponibles para mañana',
-    '¿Cómo puedo agendar una cita médica?',
-    '¿Cuáles son las especialidades disponibles?'
+    'Quiero agendar una cita con el Dr. Carlos Gómez para el lunes a las 09:30',
+    'Mostrar mis citas activas',
+    'Ver horarios disponibles de Cardiología para el lunes',
+    '¿Qué médicos y especialidades atienden?',
+    'Quiero cancelar mi cita'
   ]
 
   const enviarMensaje = async (textoAEnviar?: string) => {
@@ -48,41 +51,66 @@ export default function ChatPage() {
       timestamp: new Date()
     }
 
-    setMensajes(prev => [...prev, nuevoMensajeUsuario])
+    const botMsgId = (Date.now() + 1).toString()
+    setMensajes(prev => [
+      ...prev,
+      nuevoMensajeUsuario,
+      {
+        id: botMsgId,
+        remitente: 'asistente',
+        texto: '',
+        timestamp: new Date()
+      }
+    ])
     setInput('')
     setCargando(true)
 
     try {
-      // Llamada al microservicio de Agente MCP
-      const token = localStorage.getItem('token')
-      const res = await axios.post('/api/chat', {
-        mensaje: texto.trim(),
-        usuarioId: usuario?.id || 1,
-        rol: usuario?.rol || 'ROLE_PACIENTE'
-      }, {
-        headers: {
-          Authorization: token ? `Bearer ${token}` : ''
+      await streamChatMessage(
+        {
+          mensaje: texto.trim(),
+          usuarioId: usuario?.id || 1,
+          rol: usuario?.rol || 'ROLE_PACIENTE',
+          context: contexto
+        },
+        {
+          onToken: (_token, accumulated) => {
+            setMensajes(prev =>
+              prev.map(m => (m.id === botMsgId ? { ...m, texto: accumulated } : m))
+            )
+          },
+          onDone: (reply, data) => {
+            if (data?.context) {
+              setContexto(data.context)
+            }
+            setMensajes(prev =>
+              prev.map(m =>
+                m.id === botMsgId
+                  ? {
+                      ...m,
+                      texto: reply,
+                      herramientaUsada: data?.herramientaEjecutada,
+                      datosHerramienta: data?.resultadoHerramienta
+                    }
+                  : m
+              )
+            )
+            setCargando(false)
+          },
+          onError: (err: any) => {
+            const errorMsg =
+              err?.response?.data?.mensaje ||
+              'Lo siento, no pude comunicarme con el agente inteligente. Verifica que el servicio de chat esté activo.'
+            setMensajes(prev =>
+              prev.map(m =>
+                m.id === botMsgId ? { ...m, texto: `⚠️ ${errorMsg}` } : m
+              )
+            )
+            setCargando(false)
+          }
         }
-      })
-
-      const respuestaBot: Mensaje = {
-        id: (Date.now() + 1).toString(),
-        remitente: 'asistente',
-        texto: res.data.respuesta || 'He procesado tu solicitud.',
-        herramientaUsada: res.data.herramientaEjecutada,
-        datosHerramienta: res.data.resultadoHerramienta,
-        timestamp: new Date()
-      }
-      setMensajes(prev => [...prev, respuestaBot])
-    } catch (err: any) {
-      const errorMsg = err.response?.data?.mensaje || 'Lo siento, no pude comunicarme con el agente inteligente. Verifica que el servicio de chat esté activo.'
-      setMensajes(prev => [...prev, {
-        id: (Date.now() + 1).toString(),
-        remitente: 'asistente',
-        texto: `⚠️ ${errorMsg}`,
-        timestamp: new Date()
-      }])
-    } finally {
+      )
+    } catch {
       setCargando(false)
     }
   }
@@ -131,13 +159,35 @@ export default function ChatPage() {
                 ? 'bg-blue-700 text-white rounded-tr-none'
                 : 'bg-white text-gray-800 border border-gray-100 rounded-tl-none'
             }`}>
-              <p className="whitespace-pre-line leading-relaxed">{m.texto}</p>
+              <ChatMessageText text={m.texto} isUser={m.remitente === 'usuario'} />
 
               {/* Si ejecutó una Tool de MCP, mostrar tarjeta enriquecida */}
               {m.herramientaUsada && (
-                <div className="mt-2 pt-2 border-t border-gray-100 text-xs text-gray-500 flex items-center gap-1.5 font-mono">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Herramienta MCP: <strong>{m.herramientaUsada}</strong></span>
+                <div className="mt-2.5 pt-2 border-t border-gray-100 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                    <Sparkles className="w-3 h-3 text-blue-600" />
+                    MCP: {m.herramientaUsada}
+                  </span>
+                  {m.herramientaUsada === 'agendar_cita' && (
+                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      ✅ Cita Agendada
+                    </span>
+                  )}
+                  {m.herramientaUsada === 'cancelar_cita' && (
+                    <span className="text-[11px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                      🗑️ Cita Cancelada
+                    </span>
+                  )}
+                  {m.herramientaUsada === 'consultar_citas_paciente' && (
+                    <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                      📋 Historial
+                    </span>
+                  )}
+                  {m.herramientaUsada === 'consultar_disponibilidad' && (
+                    <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                      🕒 Horarios
+                    </span>
+                  )}
                 </div>
               )}
 

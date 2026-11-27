@@ -16,8 +16,12 @@ const AuthContext = createContext<AuthContextType | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(localStorage.getItem('token'))
   const [usuario, setUsuario] = useState<AuthResponse | null>(() => {
-    const stored = localStorage.getItem('usuario')
-    return stored ? JSON.parse(stored) : null
+    try {
+      const stored = localStorage.getItem('usuario')
+      return stored ? JSON.parse(stored) : null
+    } catch {
+      return null
+    }
   })
 
   const login = (data: AuthResponse) => {
@@ -42,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       usuario,
       login,
       logout,
-      isAuthenticated: !!token,
+      isAuthenticated: Boolean(token && usuario),
       hasRole
     }}>
       {children}

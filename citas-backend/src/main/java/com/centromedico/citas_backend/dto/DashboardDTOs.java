@@ -96,5 +96,37 @@ public class DashboardDTOs {
         private List<CitasPorMedicoResponse> topMedicos;
         private List<CitasPorDiaResponse> citasUltimosMeses;
         private List<HorasPicoResponse> horasPico;
+        private EstadoOperativoBackendResponse estadoOperativo;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class EstadoOperativoBackendResponse {
+        private String estadoGeneral;
+        private String baseDatosEstado;
+        private String baseDatosMotor;
+        private long memoriaJvmUsadaMb;
+        private long memoriaJvmMaxMb;
+        private double porcentajeMemoriaUsada;
+        private int hilosJvmActivos;
+        private long uptimeSegundos;
+        private String tiempoActivoFormateado;
+        private String versionJava;
+        private String versionSpringBoot;
+        private int totalErroresControlados;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ErrorLogDTO {
+        private String timestamp;
+        private int status;
+        private String error;
+        private String path;
+        private String mensaje;
     }
 }

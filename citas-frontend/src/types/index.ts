@@ -145,6 +145,91 @@ export interface ResumenDashboardResponse {
   topMedicos: CitasPorMedicoResponse[]
   citasUltimosMeses: CitasPorDiaResponse[]
   horasPico: HorasPicoResponse[]
+  estadoOperativo?: EstadoOperativoBackendResponse
+}
+
+export interface EstadoOperativoBackendResponse {
+  estadoGeneral: string
+  baseDatosEstado: string
+  baseDatosMotor: string
+  memoriaJvmUsadaMb: number
+  memoriaJvmMaxMb: number
+  porcentajeMemoriaUsada: number
+  hilosJvmActivos: number
+  uptimeSegundos: number
+  tiempoActivoFormateado: string
+  versionJava: string
+  versionSpringBoot: string
+  totalErroresControlados: number
+}
+
+export interface ErrorLogDTO {
+  timestamp: string
+  status: number
+  error: string
+  path: string
+  mensaje: string
+}
+
+export interface PerfilMedicoResumen {
+  medicoId: number
+  especialidadId: number
+  nombreEspecialidad: string
+  numeroColegiatura: string
+  consultorio: string
+  duracionCitaMinutos: number
+}
+
+export interface PerfilPacienteResumen {
+  pacienteId: number
+  dni: string
+  numeroHistorialClinico: string
+}
+
+export interface UsuarioDetalleResponse {
+  id: number
+  nombre: string
+  apellido: string
+  nombreCompleto: string
+  email: string
+  rol: Rol
+  activo: boolean
+  fechaCreacion?: string
+  fechaModificacion?: string
+  perfilMedico?: PerfilMedicoResumen | null
+  perfilPaciente?: PerfilPacienteResumen | null
+}
+
+export interface SupervisionAgenteResponse {
+  status: string
+  mcp_server: {
+    connected: boolean
+    url: string
+    transport: string
+    protocol_version: string
+    tools_count: number
+    tools: { name: string; description: string; parameters?: unknown }[]
+  }
+  agent: {
+    name: string
+    version: string
+    framework: string
+    model: string
+    provider: string
+  }
+  security: {
+    guardrail_status: string
+    max_input_length: number
+    total_incidents_blocked: number
+    rules_active: string[]
+    incidents: {
+      timestamp: string
+      user_id: string
+      pattern_detected: string
+      block_reason: string
+      preview: string
+    }[]
+  }
 }
 
 // Auditoria

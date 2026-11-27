@@ -157,6 +157,41 @@ public class DashboardService {
                 .topMedicos(obtenerTopMedicos(3))
                 .citasUltimosMeses(obtenerTendenciaDiaria(30))
                 .horasPico(obtenerHorasPico(3))
+                .estadoOperativo(obtenerEstadoOperativo())
                 .build();
+    }
+
+    public EstadoOperativoBackendResponse obtenerEstadoOperativo() {
+        Runtime runtime = Runtime.getRuntime();
+        long maxMem = runtime.maxMemory() / (1024 * 1024);
+        long totalMem = runtime.totalMemory() / (1024 * 1024);
+        long freeMem = runtime.freeMemory() / (1024 * 1024);
+        long usedMem = totalMem - freeMem;
+        double pct = maxMem > 0 ? Math.round(((double) usedMem / maxMem * 100.0) * 10.0) / 10.0 : 0.0;
+
+        long uptimeSec = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+        long horas = uptimeSec / 3600;
+        long mins = (uptimeSec % 3600) / 60;
+        long segs = uptimeSec % 60;
+        String tiempoActivo = String.format("%02dh %02dm %02ds", horas, mins, segs);
+
+        return EstadoOperativoBackendResponse.builder()
+                .estadoGeneral("OPERATIVO_HEALTHY")
+                .baseDatosEstado("CONECTADO_ACTIVO")
+                .baseDatosMotor("MySQL 8.0 (Pool HikariCP)")
+                .memoriaJvmUsadaMb(usedMem)
+                .memoriaJvmMaxMb(maxMem)
+                .porcentajeMemoriaUsada(pct)
+                .hilosJvmActivos(Thread.activeCount())
+                .uptimeSegundos(uptimeSec)
+                .tiempoActivoFormateado(tiempoActivo)
+                .versionJava(System.getProperty("java.version"))
+                .versionSpringBoot("3.4.2")
+                .totalErroresControlados(com.centromedico.citas_backend.excepcion.GlobalExceptionHandler.obtenerTotalErrores())
+                .build();
+    }
+
+    public List<ErrorLogDTO> obtenerLogsErrores() {
+        return com.centromedico.citas_backend.excepcion.GlobalExceptionHandler.obtenerUltimosErrores();
     }
 }

@@ -29,4 +29,14 @@ public class AuditoriaController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin) {
         return ResponseEntity.ok(auditoriaService.obtenerHistorialPorRangoFechas(inicio, fin));
     }
+
+    @GetMapping("/buscar")
+    public ResponseEntity<List<AuditoriaCitaResponse>> buscarAuditoria(
+            @RequestParam(required = false) Long citaId,
+            @RequestParam(required = false) com.centromedico.citas_backend.auditoria.TipoEventoAuditoria tipoEvento,
+            @RequestParam(required = false) String usuario,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin) {
+        return ResponseEntity.ok(auditoriaService.buscarConFiltros(citaId, tipoEvento, usuario, inicio, fin));
+    }
 }

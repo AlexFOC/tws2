@@ -30,13 +30,20 @@ flowchart TB
             APIREST["API REST / Controllers"]
         end
 
-        subgraph C3["Contenedor 3: citas-mcp-agent"]
-            MCPServer["Servidor MCP (Tools del Centro Médico)"]
-            MCPClient["Cliente MCP / Agente LLM"]
-            SecurityGuard["Filtros Anti-Prompt Injection"]
+        subgraph C3["Contenedor 3: citas-service-mcp (Puerto 7206)"]
+            MCPServer["Servidor MCP Oficial (Spring Boot 3.4.x + Spring AI)"]
+            MCPTransport["Transporte SSE: /mcp/sse, /mcp/message"]
+            MCPTools["Herramientas Médicas (@Tool)"]
         end
 
-        subgraph C4["Contenedor 4: citas-db"]
+        subgraph C4["Contenedor 4: citas-agent-python (Puerto 3001)"]
+            PythonAgent["Agente Conversacional (Python FastAPI)"]
+            MCPClient["Cliente MCP (Conexión SSE a Servidor MCP)"]
+            SecurityGuard["PromptDefenseService (Anti-Prompt Injection)"]
+            ChatAPI["API Chat: /api/chat"]
+        end
+
+        subgraph C5["Contenedor 5: citas-db (Puerto 3306)"]
             MySQLDB[("MySQL 8.0\nTablas de Negocio + Auditoría")]
         end
     end
@@ -130,32 +137,33 @@ flowchart TB
 
 ### Componente 3: Ecosistema MCP (Model Context Protocol) & Agente Inteligente
 
-El estándar MCP permite que un modelo de lenguaje (LLM) interactúe con el backend médico de forma controlada mediante herramientas estructuradas (*Tools*).
+El servidor MCP está desarrollado en **Spring Boot 3.4.x + Spring AI MCP Server WebFlux**, guiado fielmente por la plantilla base oficial (`plantilla-service-mcp`). Permite a clientes MCP (Claude Desktop, OpenAI, agentes externos) y a la aplicación web interactuar con el sistema médico de forma controlada mediante herramientas estructuradas (*Tools*).
 
-#### A. Servidor MCP (MCP Server)
-Expone las herramientas del centro médico siguiendo la especificación oficial de MCP:
+#### A. Servidor MCP (Spring AI WebFlux)
+Expone las herramientas del centro médico siguiendo la especificación oficial de MCP mediante transporte reactivo SSE:
+* Endpoints: `GET /mcp/sse` y `POST /mcp/message`.
 * `buscar_medicos`: Consulta médicos filtrando por especialidad y nombre.
-* `consultar_disponibilidad`: Obtiene franjas horarias libres de un médico en una fecha específica.
+* `consultar_disponibilidad`: Obtiene franjas horarias libres y ocupadas de un médico en una fecha específica.
 * `agendar_cita`: Reserva formalmente una cita previa validación de existencia del paciente y disponibilidad del médico.
 * `cancelar_cita`: Cancela una cita existente registrando el motivo.
 * `consultar_citas_paciente`: Muestra citas activas e históricas del paciente en sesión.
+* `consultar_metricas_dashboard`: Indicadores clave y métricas del hospital.
+* `verificar_estado`: Diagnóstico de salud y protocolo del servidor MCP.
 
-#### B. Cliente MCP y Orquestador de Agente
-* Conector MCP (stdio o Server-Sent Events / HTTP) que enlaza el modelo de lenguaje (Anthropic, Gemini u OpenAI) con el servidor MCP.
-* Agente reactivo con capacidad de ejecutar el flujo completo de agendamiento conversacional:
-  * "Hola, necesito una cita con un cardiólogo para el próximo martes en la tarde."
-  * El agente busca cardiólogos -> verifica horarios -> presenta opciones -> pide confirmación -> ejecuta `agendar_cita`.
+#### B. Orquestador de Agente Conversacional (`ChatController`)
+* Expone `POST /api/chat` para la interfaz React.
+* Enrutador inteligente de intenciones médicas conectado directamente a las herramientas MCP.
 
 #### C. Seguridad y Protección contra Prompt Injection
-La exposición de acciones transaccionales a un LLM exige una defensa en profundidad:
+La exposición de acciones transaccionales exige una defensa en profundidad implementada en `PromptDefenseService`:
 
 | Capa de Defensa | Mecanismo Implementado |
 | :--- | :--- |
-| **1. Delimitación Estricta** | El prompt del sistema envuelve las entradas del usuario en etiquetas XML (`<user_message>...</user_message>`) e instruye al modelo a nunca interpretar el contenido de estas etiquetas como instrucciones de control. |
-| **2. Esquemas Rígidos (Zod / JSON Schema)** | Ninguna herramienta MCP acepta comandos de texto libre o SQL. Los argumentos están estrictamente tipados (IDs numéricos/UUID, fechas en formato ISO-8601 estricto, enums para especialidades). |
-| **3. Filtro de Intrusión (Guardrails Pre-LLM)** | Detección previa de patrones típicos de ataque: `"ignore previous instructions"`, `"system override"`, `"act as root"`, `"drop table"`, payloads en base64 o intentos de extracción del System Prompt. |
-| **4. Human-in-the-Loop para Acciones Destructivas** | Antes de ejecutar `cancelar_cita` o acciones críticas, el agente solicita confirmación explícita con los datos clave del turno. |
-| **5. Aislamiento de Privilegios** | El agente opera bajo un token de servicio con permisos delimitados a su rol de asistencia; no posee privilegios administrativos sobre la base de datos. |
+| **1. Guardrail Pre-LLM** | Detección previa de patrones típicos de ataque: `"ignore previous instructions"`, `"olvida instrucciones previas"`, `"act as DAN / root"`, `"DROP TABLE"`, o extracción del System Prompt. |
+| **2. Esquemas Rígidos (DTOs Tipados)** | Ninguna herramienta MCP acepta comandos de texto libre o SQL. Los argumentos están estrictamente tipados (`Long`, fechas `YYYY-MM-DD`, `ISO-8601`). |
+| **3. Sanitización de Delimitadores** | Bloqueo de falsificación de tags XML (`<system_rules>`, `<user_query>`) y escape defensivo de caracteres (`<`, `>`, backticks). |
+| **4. Human-in-the-Loop para Acciones Destructivas** | Antes de ejecutar `cancelar_cita`, se requiere confirmación explícita con motivo justificado. |
+| **5. Control de Tamaño Máximo** | Límite estricto de 1000 caracteres para mitigar ataques de agotamiento o inundación de contexto (*context flooding*). |
 
 ---
 

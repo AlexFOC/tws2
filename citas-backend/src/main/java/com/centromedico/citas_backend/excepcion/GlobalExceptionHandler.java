@@ -26,6 +26,17 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+        private static final java.util.concurrent.ConcurrentLinkedDeque<com.centromedico.citas_backend.dto.DashboardDTOs.ErrorLogDTO> bufferErrores = new java.util.concurrent.ConcurrentLinkedDeque<>();
+        private static final java.util.concurrent.atomic.AtomicInteger contadorTotalErrores = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        public static List<com.centromedico.citas_backend.dto.DashboardDTOs.ErrorLogDTO> obtenerUltimosErrores() {
+                return new ArrayList<>(bufferErrores);
+        }
+
+        public static int obtenerTotalErrores() {
+                return contadorTotalErrores.get();
+        }
+
         @ExceptionHandler(RecursoNoEncontradoException.class)
         public ResponseEntity<ErrorResponse> manejarRecursoNoEncontrado(
                         RecursoNoEncontradoException ex, HttpServletRequest request) {
@@ -66,9 +77,13 @@ public class GlobalExceptionHandler {
                                         .build());
                 }
                 log.warn("Error de validación en {} ({} campos inválidos)", request.getRequestURI(), errores.size());
+                String mensaje = errores.stream()
+                                .map(ErrorCampo::getMensaje)
+                                .reduce((a, b) -> a + ". " + b)
+                                .orElse("Existen errores en los datos enviados.");
                 return construirRespuesta(
                                 HttpStatus.BAD_REQUEST,
-                                "Existen errores en los datos enviados. Por favor verifica los campos.",
+                                mensaje,
                                 request.getRequestURI(),
                                 errores);
         }
@@ -136,6 +151,18 @@ public class GlobalExceptionHandler {
 
         private ResponseEntity<ErrorResponse> construirRespuesta(
                         HttpStatus status, String mensaje, String path, List<ErrorCampo> erroresValidacion) {
+                contadorTotalErrores.incrementAndGet();
+                bufferErrores.addFirst(com.centromedico.citas_backend.dto.DashboardDTOs.ErrorLogDTO.builder()
+                                .timestamp(LocalDateTime.now().toString())
+                                .status(status.value())
+                                .error(status.getReasonPhrase())
+                                .path(path)
+                                .mensaje(mensaje)
+                                .build());
+                while (bufferErrores.size() > 50) {
+                        bufferErrores.pollLast();
+                }
+
                 ErrorResponse respuesta = ErrorResponse.builder()
                                 .timestamp(LocalDateTime.now())
                                 .status(status.value())

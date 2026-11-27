@@ -181,6 +181,58 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Estado Operativo del Backend (Spring Boot Actuator & Health) */}
+      {data.estadoOperativo && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 pb-3 border-b border-gray-100">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800 flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse" />
+                Estado Operativo del Backend & Actuator
+              </h2>
+              <p className="text-xs text-gray-400">Telemetría en tiempo real de la máquina virtual (JVM), base de datos y microservicios</p>
+            </div>
+            <span className="text-xs bg-green-100 text-green-800 font-semibold px-2.5 py-1 rounded-full w-fit">
+              {data.estadoOperativo.estadoGeneral}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <span className="text-xs text-gray-400 font-medium">Base de Datos</span>
+              <p className="font-semibold text-gray-800 mt-0.5">{data.estadoOperativo.baseDatosMotor}</p>
+              <span className="text-xs text-green-600 font-medium">{data.estadoOperativo.baseDatosEstado}</span>
+            </div>
+
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <span className="text-xs text-gray-400 font-medium">Memoria JVM (Heap)</span>
+              <p className="font-semibold text-gray-800 mt-0.5">
+                {data.estadoOperativo.memoriaJvmUsadaMb} MB / {data.estadoOperativo.memoriaJvmMaxMb} MB
+              </p>
+              <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
+                <div
+                  className="bg-blue-600 h-1.5 rounded-full"
+                  style={{ width: `${Math.min(100, data.estadoOperativo.porcentajeMemoriaUsada)}%` }}
+                />
+              </div>
+              <span className="text-[11px] text-gray-500">{data.estadoOperativo.porcentajeMemoriaUsada}% en uso</span>
+            </div>
+
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <span className="text-xs text-gray-400 font-medium">Tiempo en Línea (Uptime)</span>
+              <p className="font-semibold text-gray-800 mt-0.5">{data.estadoOperativo.tiempoActivoFormateado}</p>
+              <span className="text-xs text-gray-500 font-mono">{data.estadoOperativo.hilosJvmActivos} hilos activos</span>
+            </div>
+
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <span className="text-xs text-gray-400 font-medium">Entorno de Ejecución</span>
+              <p className="font-semibold text-gray-800 mt-0.5">Java {data.estadoOperativo.versionJava}</p>
+              <span className="text-xs text-blue-600 font-medium">Spring Boot {data.estadoOperativo.versionSpringBoot}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

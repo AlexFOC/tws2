@@ -1,1 +1,31 @@
 @import "tailwindcss";
+
+/* ==========================================================================
+   FullCalendar Classic Theme Customization (Centro Médico)
+   ========================================================================== */
+.calendario-contenedor {
+  --fc-classic-primary: #1d4ed8;
+  --fc-classic-button: #2563eb;
+  --fc-classic-button-strong: #1d4ed8;
+  --fc-classic-button-border: #2563eb;
+  --fc-classic-button-strong-border: #1d4ed8;
+  --fc-classic-button-foreground: #ffffff;
+  --fc-classic-border: #e2e8f0;
+  --fc-classic-strong-border: #cbd5e1;
+  --fc-classic-today: #eff6ff;
+  --fc-classic-highlight: #dbeafe66;
+  --fc-classic-now: #ef4444;
+  font-family: inherit;
+}
+
+.calendario-contenedor .fc-classic-AVD {
+  font-size: 1.15rem !important;
+  font-weight: 700 !important;
+  color: #1f2937 !important;
+  text-transform: capitalize !important;
+}
+
+/* Event hover microinteraction */
+.calendario-contenedor .fc-classic-wsy {
+  transition: background-color 0.15s ease-in-out;
+}

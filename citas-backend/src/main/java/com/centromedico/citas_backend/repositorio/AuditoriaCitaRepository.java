@@ -18,4 +18,21 @@ public interface AuditoriaCitaRepository extends JpaRepository<AuditoriaCita, Lo
     List<AuditoriaCita> findByTipoEvento(TipoEventoAuditoria tipoEvento);
 
     List<AuditoriaCita> findByFechaHoraBetweenOrderByFechaHoraDesc(LocalDateTime inicio, LocalDateTime fin);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM AuditoriaCita a
+        WHERE (:citaId IS NULL OR a.citaId = :citaId)
+          AND (:tipoEvento IS NULL OR a.tipoEvento = :tipoEvento)
+          AND (:usuario IS NULL OR LOWER(a.usuarioResponsable) LIKE LOWER(CONCAT('%', :usuario, '%')))
+          AND (:inicio IS NULL OR a.fechaHora >= :inicio)
+          AND (:fin IS NULL OR a.fechaHora <= :fin)
+        ORDER BY a.fechaHora DESC
+    """)
+    List<AuditoriaCita> buscarConFiltros(
+            @org.springframework.data.repository.query.Param("citaId") Long citaId,
+            @org.springframework.data.repository.query.Param("tipoEvento") TipoEventoAuditoria tipoEvento,
+            @org.springframework.data.repository.query.Param("usuario") String usuario,
+            @org.springframework.data.repository.query.Param("inicio") LocalDateTime inicio,
+            @org.springframework.data.repository.query.Param("fin") LocalDateTime fin
+    );
 }

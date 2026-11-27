@@ -10,13 +10,14 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Rutas dirigidas al microservicio del Agente MCP
+      // Ruta hacia el Agente MCP en Python
       '/api/chat': {
         target: 'http://localhost:3001',
         changeOrigin: true,
       },
-      '/api/mcp': {
-        target: 'http://localhost:3001',
+      // Ruta hacia el Servidor MCP oficial (Spring AI WebFlux)
+      '/mcp': {
+        target: 'http://localhost:7206',
         changeOrigin: true,
       },
       // Resto de APIs dirigidas a Spring Boot

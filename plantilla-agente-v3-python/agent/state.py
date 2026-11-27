@@ -1,0 +1,38 @@
+from typing import Annotated, Any, Dict, List, Optional, TypedDict
+from langgraph.graph.message import add_messages
+
+
+class AgentState(TypedDict):
+    """
+    Estado compartido que fluye a través de los nodos del grafo LangGraph.
+    """
+    # Historial de mensajes acumulado
+    messages: Annotated[List[Any], add_messages]
+
+    # Clasificación de la intención detectada
+    intencion: Optional[str]
+
+    # Identificación del usuario y contexto
+    user_id: Optional[str]
+    user_name: Optional[str]
+    button_id: Optional[str]
+    context: Optional[Dict[str, Any]]
+
+    # Salida generada por los skills
+    skill_response: Optional[str]
+
+    # Banderas de control de flujo
+    redirect_to_asesor: Optional[bool]
+
+
+def get_last_message(state: AgentState) -> str:
+    """Extrae el contenido de texto del último mensaje del historial."""
+    messages = state.get("messages", [])
+    if not messages:
+        return ""
+    last = messages[-1]
+    if hasattr(last, "content"):
+        return str(last.content)
+    if isinstance(last, dict):
+        return str(last.get("content", ""))
+    return str(last)

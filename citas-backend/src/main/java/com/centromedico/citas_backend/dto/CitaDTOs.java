@@ -1,6 +1,9 @@
 package com.centromedico.citas_backend.dto;
 
+import com.centromedico.citas_backend.configuracion.FlexibleLocalDateTimeDeserializer;
 import com.centromedico.citas_backend.modelo.EstadoCita;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,6 +30,8 @@ public class CitaDTOs {
 
         @NotNull(message = "La fecha y hora de la cita es obligatoria")
         @Future(message = "La cita debe ser programada para una fecha y hora futura")
+        @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer.class)
+        @JsonFormat(pattern = "yyyy-MM-dd['T'][' ']HH:mm[:ss]")
         private LocalDateTime fechaHoraInicio;
 
         @NotBlank(message = "El motivo de la consulta es obligatorio")
@@ -40,8 +45,28 @@ public class CitaDTOs {
     @AllArgsConstructor
     public static class CancelarCitaRequest {
         @NotBlank(message = "El motivo de cancelación es obligatorio")
-        @Size(min = 5, max = 500, message = "El motivo debe tener entre 5 y 500 caracteres")
+        @Size(min = 3, max = 500, message = "El motivo de cancelación debe tener al menos 3 caracteres")
         private String motivoCancelacion;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CambiarEstadoCitaRequest {
+        @NotNull(message = "El nuevo estado es obligatorio")
+        private EstadoCita nuevoEstado;
+        private String motivo;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ReasignarMedicoRequest {
+        @NotNull(message = "El ID del nuevo médico es obligatorio")
+        private Long nuevoMedicoId;
+        private String motivo;
     }
 
     @Data
@@ -61,6 +86,8 @@ public class CitaDTOs {
     public static class ReprogramarCitaRequest {
         @NotNull(message = "La nueva fecha y hora es obligatoria")
         @Future(message = "La nueva fecha debe ser en el futuro")
+        @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer.class)
+        @JsonFormat(pattern = "yyyy-MM-dd['T'][' ']HH:mm[:ss]")
         private LocalDateTime nuevaFechaHoraInicio;
 
         private String motivo;

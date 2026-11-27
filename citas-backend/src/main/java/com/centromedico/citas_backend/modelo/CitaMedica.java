@@ -12,12 +12,7 @@ import java.time.LocalDateTime;
  * para evitar colisiones de agenda y sobreventa de turnos.
  */
 @Entity
-@Table(name = "citas_medicas", indexes = {
-        @Index(name = "idx_cita_codigo", columnList = "codigo_cita", unique = true),
-        @Index(name = "idx_cita_medico_fecha", columnList = "medico_id, fecha_hora_inicio"),
-        @Index(name = "idx_cita_paciente", columnList = "paciente_id"),
-        @Index(name = "idx_cita_estado", columnList = "estado")
-})
+@Table
 @Getter
 @Setter
 @NoArgsConstructor

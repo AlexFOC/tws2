@@ -32,6 +32,10 @@ public class AuditoriaService {
             String motivoCambio,
             String detalles) {
 
+        String estadoAntSeguro = estadoAnterior != null && estadoAnterior.length() > 100 ? estadoAnterior.substring(0, 100) : estadoAnterior;
+        String estadoNuevoSeguro = estadoNuevo != null && estadoNuevo.length() > 100 ? estadoNuevo.substring(0, 100) : estadoNuevo;
+        String motivoSeguro = motivoCambio != null && motivoCambio.length() > 500 ? motivoCambio.substring(0, 500) : motivoCambio;
+
         AuditoriaCita auditoria = AuditoriaCita.builder()
                 .citaId(citaId)
                 .tipoEvento(tipoEvento)
@@ -39,9 +43,9 @@ public class AuditoriaService {
                 .rolUsuario(rolUsuario != null ? rolUsuario : "ANONIMO")
                 .ipOrigen(ipOrigen != null ? ipOrigen : "127.0.0.1")
                 .fechaHora(LocalDateTime.now())
-                .estadoAnterior(estadoAnterior)
-                .estadoNuevo(estadoNuevo)
-                .motivoCambio(motivoCambio)
+                .estadoAnterior(estadoAntSeguro)
+                .estadoNuevo(estadoNuevoSeguro)
+                .motivoCambio(motivoSeguro)
                 .detalles(detalles)
                 .build();
 
@@ -61,6 +65,14 @@ public class AuditoriaService {
     @Transactional(readOnly = true)
     public List<AuditoriaCitaResponse> obtenerHistorialPorRangoFechas(LocalDateTime inicio, LocalDateTime fin) {
         return auditoriaCitaRepository.findByFechaHoraBetweenOrderByFechaHoraDesc(inicio, fin)
+                .stream()
+                .map(this::mapearAResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditoriaCitaResponse> buscarConFiltros(Long citaId, com.centromedico.citas_backend.auditoria.TipoEventoAuditoria tipoEvento, String usuario, LocalDateTime inicio, LocalDateTime fin) {
+        return auditoriaCitaRepository.buscarConFiltros(citaId, tipoEvento, usuario, inicio, fin)
                 .stream()
                 .map(this::mapearAResponse)
                 .toList();

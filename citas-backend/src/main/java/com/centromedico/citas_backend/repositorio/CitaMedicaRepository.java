@@ -18,6 +18,8 @@ public interface CitaMedicaRepository extends JpaRepository<CitaMedica, Long> {
 
   List<CitaMedica> findByPacienteIdOrderByFechaHoraInicioDesc(Long pacienteId);
 
+  List<CitaMedica> findByMedicoIdOrderByFechaHoraInicioAsc(Long medicoId);
+
   List<CitaMedica> findByMedicoIdAndFechaHoraInicioBetweenOrderByFechaHoraInicioAsc(
       Long medicoId, LocalDateTime inicio, LocalDateTime fin);
 

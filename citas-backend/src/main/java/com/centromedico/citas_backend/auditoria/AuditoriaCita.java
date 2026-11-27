@@ -46,10 +46,10 @@ public class AuditoriaCita {
     @Column(name = "fecha_hora", nullable = false)
     private LocalDateTime fechaHora;
 
-    @Column(name = "estado_anterior", length = 30)
+    @Column(name = "estado_anterior", length = 100)
     private String estadoAnterior;
 
-    @Column(name = "estado_nuevo", length = 30)
+    @Column(name = "estado_nuevo", length = 100)
     private String estadoNuevo;
 
     @Column(name = "motivo_cambio", length = 500)

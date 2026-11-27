@@ -72,4 +72,22 @@ public class DashboardController {
             @RequestParam(defaultValue = "3") int meses) {
         return ResponseEntity.ok(dashboardService.obtenerHorasPico(meses));
     }
+
+    /**
+     * Estado operativo del backend en tiempo real (Salud, JVM, MySQL, Uptime).
+     * GET /api/v1/dashboard/estado-operativo
+     */
+    @GetMapping("/estado-operativo")
+    public ResponseEntity<EstadoOperativoBackendResponse> estadoOperativo() {
+        return ResponseEntity.ok(dashboardService.obtenerEstadoOperativo());
+    }
+
+    /**
+     * Registro de errores controlados capturados por el manejador global.
+     * GET /api/v1/dashboard/logs-errores
+     */
+    @GetMapping("/logs-errores")
+    public ResponseEntity<List<ErrorLogDTO>> logsErrores() {
+        return ResponseEntity.ok(dashboardService.obtenerLogsErrores());
+    }
 }

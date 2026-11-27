@@ -61,6 +61,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/especialidades/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/medicos/**").permitAll()
 
+                        // Citas médicas y KPIs accesibles para flujo asistido por MCP y agentes
+                        .requestMatchers("/api/v1/citas/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/kpis").permitAll()
+
                         // Configuración médica restringida a administradores
                         .requestMatchers(HttpMethod.POST, "/api/v1/especialidades/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/especialidades/**").hasAuthority("ROLE_ADMIN")
@@ -68,9 +72,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/medicos/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/medicos/**").hasAuthority("ROLE_ADMIN")
 
-                        // Dashboard y auditoría restringidos a ADMIN
+                        // Dashboard, auditoría y gestión de usuarios restringidos a ADMIN
                         .requestMatchers("/api/v1/dashboard/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/api/v1/auditoria/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/v1/usuarios/**").hasAuthority("ROLE_ADMIN")
 
                         // Cualquier otro endpoint requiere autenticación
                         .anyRequest().authenticated()

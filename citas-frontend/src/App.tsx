@@ -5,12 +5,16 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar'
 import LoginPage from './pages/LoginPage'
+import RegistroPage from './pages/RegistroPage'
 import DashboardPage from './pages/DashboardPage'
 import CitasPage from './pages/CitasPage'
+import CalendarioPage from './pages/CalendarioPage'
 import MedicosPage from './pages/MedicosPage'
 import PacientesPage from './pages/PacientesPage'
 import AuditoriaPage from './pages/AuditoriaPage'
-import ChatPage from './pages/ChatPage'
+import UsuariosPage from './pages/UsuariosPage'
+import SeguridadAgentePage from './pages/SeguridadAgentePage'
+import ChatWidget from './components/ChatWidget'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +25,14 @@ const queryClient = new QueryClient({
   }
 })
 
+function HomeRedirect() {
+  const { hasRole } = useAuth()
+  if (hasRole('ROLE_ADMIN')) {
+    return <Navigate to="/dashboard" replace />
+  }
+  return <Navigate to="/citas" replace />
+}
+
 function AppLayout() {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -30,7 +42,9 @@ function AppLayout() {
           {/* Admin dashboard */}
           <Route element={<ProtectedRoute roles={['ROLE_ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/usuarios" element={<UsuariosPage />} />
             <Route path="/auditoria" element={<AuditoriaPage />} />
+            <Route path="/supervision" element={<SeguridadAgentePage />} />
           </Route>
 
           {/* Rutas compartidas según rol */}
@@ -41,14 +55,19 @@ function AppLayout() {
 
           {/* Rutas autenticadas (todos los roles) */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/" element={<HomeRedirect />} />
             <Route path="/citas" element={<CitasPage />} />
-            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/calendario" element={<CalendarioPage />} />
+            <Route path="/chat" element={<Navigate to="/citas" replace />} />
+            <Route path="/asistente" element={<Navigate to="/citas" replace />} />
           </Route>
 
           <Route path="/sin-permiso" element={<div className="text-center p-16 text-red-600 font-semibold">No tienes permisos para acceder a esta sección.</div>} />
+          <Route path="*" element={<HomeRedirect />} />
         </Routes>
       </main>
+      {/* Burbuja Flotante del Asistente en la Página Principal y todas las secciones */}
+      <ChatWidget />
     </div>
   )
 }
@@ -59,6 +78,7 @@ function RootRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={isAuthenticated ? <Navigate to="/" /> : <LoginPage />} />
+        <Route path="/registro" element={isAuthenticated ? <Navigate to="/" /> : <RegistroPage />} />
         <Route path="/*" element={<AppLayout />} />
       </Routes>
     </BrowserRouter>

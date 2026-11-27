@@ -1,33 +1,43 @@
 services:
 
   # --------------------------------------------------------------------------
-  # Imagen 1: Base de Datos MySQL 8.0
+  # 1. Base de Datos: MySQL 8.0 (Límite RAM: 512MB, CPU: 1.0)
   # --------------------------------------------------------------------------
   citas-db:
     image: mysql:8.0
     container_name: citas-db
     restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M --max-connections=50
     environment:
-      MYSQL_DATABASE: centro_medico_db
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
-      MYSQL_USER: ${DB_USER:-medico_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-medico_pass123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-centro_medico_db}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-${DB_ROOT_PASSWORD:-rootpassword}}
+      MYSQL_USER: ${MYSQL_USER:-${DB_USER:-medico_user}}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-${DB_PASSWORD:-medico_pass123}}
     ports:
-      - "${DB_PORT:-3306}:3306"
+      - "${MYSQL_PORT:-${DB_PORT:-3306}}:3306"
     volumes:
       - citas_mysql_data:/var/lib/mysql
       - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - medical-network
+    mem_limit: 512m
+    cpus: 1.0
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 256M
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-${DB_ROOT_PASSWORD:-rootpassword}}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
 
   # --------------------------------------------------------------------------
-  # Imagen 2: Backend Spring Boot (Java 21)
+  # 2. Backend: Spring Boot Java 21 (Límite RAM: 768MB, Heap: 384MB, CPU: 1.0)
   # --------------------------------------------------------------------------
   citas-backend:
     build:
@@ -40,38 +50,130 @@ services:
       citas-db:
         condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://citas-db:3306/centro_medico_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_URL: jdbc:mysql://citas-db:3306/${MYSQL_DATABASE:-centro_medico_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       DB_USERNAME: root
-      DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-${DB_ROOT_PASSWORD:-rootpassword}}
       JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-      JWT_EXPIRATION: 86400000
+      JWT_EXPIRATION: ${JWT_EXPIRATION_MS:-86400000}
+      TZ: America/Guayaquil
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -XX:+UseG1GC -Duser.timezone=America/Guayaquil"
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8080}:8080"
     networks:
       - medical-network
+    mem_limit: 768m
+    cpus: 1.0
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 768M
+        reservations:
+          memory: 256M
 
   # --------------------------------------------------------------------------
-  # Imagen 3: Agente Inteligente & Servidor MCP (Node.js)
+  # 3. Servidor MCP: Spring AI WebFlux (Límite RAM: 512MB, Heap: 256MB, CPU: 0.75)
   # --------------------------------------------------------------------------
-  citas-mcp-agent:
+  citas-service-mcp:
     build:
-      context: ./citas-mcp-agent
+      context: ./citas-service-mcp
       dockerfile: Dockerfile
-    image: citas-mcp-agent:latest
-    container_name: citas-mcp-agent
+    image: citas-service-mcp:latest
+    container_name: citas-service-mcp
     restart: unless-stopped
     depends_on:
       - citas-backend
     environment:
-      PORT: 3001
-      BACKEND_URL: http://citas-backend:8080/api/v1
+      PORT_MCP: 7206
+      BACKEND_API_URL: http://citas-backend:8080/api/v1
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m -XX:+UseG1GC"
     ports:
-      - "3001:3001"
+      - "${MCP_SERVER_PORT:-7206}:7206"
     networks:
       - medical-network
+    mem_limit: 512m
+    cpus: 0.75
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
+        reservations:
+          memory: 128M
 
   # --------------------------------------------------------------------------
-  # Imagen 4: Frontend React (Nginx Alpine)
+  # 3b. Memoria y Caché: Redis Stack Server (Límite RAM: 256MB, CPU: 0.5)
+  # --------------------------------------------------------------------------
+  citas-redis:
+    image: redis/redis-stack-server:latest
+    container_name: citas-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - citas_redis_data:/data
+    networks:
+      - medical-network
+    mem_limit: 512m
+    cpus: 0.75
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
+        reservations:
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # --------------------------------------------------------------------------
+  # 4. Agente Conversacional & Cliente MCP: Python (Límite RAM: 1024MB, CPU: 1.0)
+  # --------------------------------------------------------------------------
+  citas-agent-python:
+    build:
+      context: ./citas-agent-python
+      dockerfile: Dockerfile
+    image: citas-agent-python:latest
+    container_name: citas-agent-python
+    restart: unless-stopped
+    depends_on:
+      citas-backend:
+        condition: service_healthy
+      citas-service-mcp:
+        condition: service_started
+      citas-redis:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      TZ: America/Guayaquil
+      MCP_SERVER_URL: http://citas-service-mcp:7206/mcp/sse
+      BACKEND_URL: http://citas-backend:8080/api/v1
+      REDIS_URL: ${REDIS_URL:-redis://citas-redis:6379/0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+    ports:
+      - "${AGENT_PORT:-3001}:3001"
+    networks:
+      - medical-network
+    mem_limit: 1024m
+    cpus: 1.0
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          memory: 256M
+
+  # --------------------------------------------------------------------------
+  # 5. Frontend Web: React + Nginx Alpine (Límite RAM: 128MB, CPU: 0.25)
   # --------------------------------------------------------------------------
   citas-frontend:
     build:
@@ -82,12 +184,21 @@ services:
     restart: unless-stopped
     depends_on:
       - citas-backend
-      - citas-mcp-agent
+      - citas-service-mcp
+      - citas-agent-python
     ports:
-      - "80:80"
-      - "3000:80"
+      - "${FRONTEND_PORT:-3000}:80"
     networks:
       - medical-network
+    mem_limit: 128m
+    cpus: 0.25
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+        reservations:
+          memory: 32M
 
 networks:
   medical-network:
@@ -95,4 +206,6 @@ networks:
 
 volumes:
   citas_mysql_data:
+    driver: local
+  citas_redis_data:
     driver: local
