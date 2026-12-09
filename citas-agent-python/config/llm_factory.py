@@ -15,7 +15,7 @@ def get_shared_http_client() -> httpx.AsyncClient:
     global _async_http_client
     if _async_http_client is None or _async_http_client.is_closed:
         _async_http_client = httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=5.0, read=25.0, write=5.0, pool=5.0),
+            timeout=httpx.Timeout(connect=3.0, read=10.0, write=5.0, pool=3.0),
             limits=httpx.Limits(max_keepalive_connections=30, max_connections=60, keepalive_expiry=120.0)
         )
     return _async_http_client
@@ -33,12 +33,16 @@ def is_llm_available() -> bool:
     return False
 
 
-def get_llm(temperature: float = 0.0, max_tokens: Optional[int] = None, streaming: bool = False) -> ChatOpenAI:
+def get_llm(
+    temperature: float = 0.0,
+    max_tokens: Optional[int] = None,
+    streaming: bool = False,
+    model_override: Optional[str] = None
+) -> ChatOpenAI:
     """
     Construye y retorna el cliente LLM configurado.
-    Prioriza Google Gemini configurado en .env (utilizando el endpoint oficial
-    compatible con OpenAI de Google para mantener compatibilidad total con LangChain y Function Calling),
-    con socket keep-alive mediante httpx.AsyncClient compartido.
+    Prioriza Google Gemini configurado en .env (gemini-3.5-flash-lite),
+    con socket keep-alive y protección contra truncamiento por thinking tokens.
     """
     provider = (settings.LLM_PROVIDER or "auto").lower()
     http_client = get_shared_http_client()
@@ -46,17 +50,20 @@ def get_llm(temperature: float = 0.0, max_tokens: Optional[int] = None, streamin
     # 1. Google Gemini (Endpoint compatible con OpenAI)
     if settings.GEMINI_API_KEY and not settings.GEMINI_API_KEY.startswith("sk-dummy"):
         if provider in ["gemini", "google", "auto"] or not settings.OPENAI_API_KEY:
-            model = settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
+            model = model_override or settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
+            # En modelos Gemini con thinking, max_tokens pequeños truncan la salida en 1-3 palabras
+            safe_max_tokens = max(max_tokens, 700) if max_tokens is not None else 1024
             kwargs = {
                 "model": model,
                 "temperature": temperature,
                 "api_key": settings.GEMINI_API_KEY,
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                 "http_async_client": http_client,
-                "streaming": streaming
+                "streaming": streaming,
+                "reasoning_effort": "low",
+                "max_retries": 0,
+                "max_tokens": safe_max_tokens,
             }
-            if max_tokens:
-                kwargs["max_tokens"] = max_tokens
             return ChatOpenAI(**kwargs)
 
     # 2. OpenAI Oficial

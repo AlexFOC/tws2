@@ -57,7 +57,7 @@ app = FastAPI(
 # Configuración de CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=r"https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,6 +65,7 @@ app.add_middleware(
 )
 
 
+@app.get("/")
 @app.get("/health")
 async def health_check():
     """Endpoint de monitoreo y verificación de salud."""

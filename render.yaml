@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: citas-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./citas-backend/Dockerfile
+    dockerContext: ./citas-backend
+    healthCheckPath: /api/v1/especialidades
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms96m -Xmx300m -XX:+UseSerialGC -Duser.timezone=America/Guayaquil"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        value: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      - key: CORS_ALLOWED_ORIGINS
+        value: "http://localhost:*,https://*.pages.dev,https://*.vercel.app"
+
+  - type: web
+    name: citas-service-mcp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./citas-service-mcp/Dockerfile
+    dockerContext: ./citas-service-mcp
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 7206
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms96m -Xmx220m -XX:+UseSerialGC"
+      - key: BACKEND_API_URL
+        sync: false

@@ -23,6 +23,18 @@ class MCPClient:
         self.session: Optional[ClientSession] = None
         self.exit_stack: Optional[AsyncExitStack] = None
         self._lock = asyncio.Lock()
+        self._http_client: Optional[httpx.AsyncClient] = None
+        self._last_sse_fail_ts: float = 0.0
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        """Retorna un cliente HTTP persistente reutilizable para llamadas al backend."""
+        if self._http_client is None or self._http_client.is_closed:
+            self._http_client = httpx.AsyncClient(
+                base_url=settings.BACKEND_URL,
+                timeout=httpx.Timeout(connect=3.0, read=8.0, write=5.0, pool=3.0),
+                limits=httpx.Limits(max_keepalive_connections=20, max_connections=40, keepalive_expiry=120.0)
+            )
+        return self._http_client
 
     def _get_admin_service_token(self) -> str:
         """Genera un token JWT de servicio con rol ROLE_ADMIN para consultas administrativas autorizadas."""
@@ -79,9 +91,15 @@ class MCPClient:
     async def ensure_connection(self):
         """Asegura que haya una sesión activa antes de realizar peticiones."""
         if self.session is None:
+            import time
+            # Cooldown de 15s tras fallo SSE para no añadir latencia de reconexión en cada llamada
+            if time.monotonic() - self._last_sse_fail_ts < 15.0:
+                return
             async with self._lock:
-                if self.session is None:
+                if self.session is None and (time.monotonic() - self._last_sse_fail_ts >= 15.0):
                     await self._connect()
+                    if self.session is None:
+                        self._last_sse_fail_ts = time.monotonic()
 
     async def list_tools(self) -> List[Any]:
         """Devuelve la lista de herramientas registradas con esquemas JSON completos y tipados para el LLM."""
@@ -145,13 +163,25 @@ class MCPClient:
             ),
             ToolStub(
                 "consultar_citas_paciente",
-                "Consulta las citas activas e históricas de un paciente.",
+                "Consulta las citas activas e históricas de un paciente específico.",
                 {
                     "type": "object",
                     "properties": {
                         "pacienteId": {"type": "integer", "description": "ID numérico del paciente"}
                     },
                     "required": ["pacienteId"]
+                }
+            ),
+ x           ToolStub(
+                "consultar_citas_agenda",
+                "Consulta las citas médicas agendadas en el centro médico por fecha (YYYY-MM-DD), médico o estado (Solo Administradores y Médicos).",
+                {
+                    "type": "object",
+                    "properties": {
+                        "fecha": {"type": "string", "description": "Fecha opcional en formato YYYY-MM-DD (ej. 2026-12-02)"},
+                        "medicoId": {"type": "integer", "description": "ID opcional del médico"},
+                        "estado": {"type": "string", "description": "Estado opcional (CONFIRMADA, PENDIENTE, ATENDIDA, CANCELADA, NO_ASISTIO)"}
+                    }
                 }
             ),
             ToolStub(
@@ -257,6 +287,12 @@ class MCPClient:
             if pac_id:
                 tool_cache_key = f"citas_paciente:{pac_id}"
                 tool_cache_ttl = 30  # 30 segundos
+        elif tool_name == "consultar_citas_agenda":
+            f_arg = args.get("fecha", "")
+            m_arg = args.get("medicoId", "")
+            e_arg = args.get("estado", "")
+            tool_cache_key = f"citas_agenda:{f_arg}:{m_arg}:{e_arg}"
+            tool_cache_ttl = 15  # 15 segundos para máxima frescura
         elif tool_name == "consultar_metricas_dashboard":
             tool_cache_key = "metricas_dashboard"
             tool_cache_ttl = 30
@@ -270,15 +306,23 @@ class MCPClient:
             except Exception as e:
                 logger.debug(f"Aviso leyendo tool cache: {e}")
 
-        # Herramientas administrativas o que requieren token JWT
+        # Herramientas administrativas o que requieren token JWT (o consulta directa a backend)
         if tool_name in [
             "buscar_paciente",
             "consultar_paciente_por_dni",
             "consultar_paciente_por_id",
             "consultar_auditoria",
-            "consultar_usuarios"
+            "consultar_usuarios",
+            "consultar_citas_agenda"
         ]:
-            return await self._call_backend_fallback(tool_name, args)
+            text_response = await self._call_backend_fallback(tool_name, args)
+            if tool_cache_key and text_response and not text_response.startswith("[Error"):
+                try:
+                    parsed = json.loads(text_response)
+                    asyncio.create_task(redis_cache_manager.set_tool_cache(tool_cache_key, parsed, tool_cache_ttl))
+                except Exception:
+                    pass
+            return text_response
 
         # =====================================================================
         # EJECUCIÓN CON CIRCUIT BREAKER (TIMEOUT 2.5s)
@@ -304,8 +348,10 @@ class MCPClient:
                 logger.warning(f"⏱️ Circuit Breaker: Timeout (2.5s) en MCP SSE para '{tool_name}'. Aplicando fallback REST...")
                 text_response = None
             except Exception as e:
+                import time
                 logger.warning(f"Error invocando tool MCP '{tool_name}' vía SSE: {e}. Aplicando fallback REST...")
                 self.session = None
+                self._last_sse_fail_ts = time.monotonic()
                 text_response = None
 
         # Fallback resiliente directo contra Backend Spring Boot
@@ -346,10 +392,10 @@ class MCPClient:
         return text_response
 
     async def _call_backend_fallback(self, name: str, args: Dict[str, Any]) -> str:
-        """Llamada de respaldo directa al backend médico."""
-        backend_url = settings.BACKEND_URL
+        """Llamada de respaldo directa al backend médico usando cliente HTTP persistente."""
         try:
-            async with httpx.AsyncClient(timeout=8.0, base_url=backend_url) as client:
+            client = self._get_http_client()
+            if True:
                 if name == "buscar_medicos":
                     res = await client.get("/medicos")
                     medicos = res.json()
@@ -479,6 +525,38 @@ class MCPClient:
                     paciente_id = args.get("pacienteId")
                     res = await client.get(f"/citas/paciente/{paciente_id}")
                     return json.dumps(res.json(), ensure_ascii=False)
+
+                elif name == "consultar_citas_agenda":
+                    token = self._get_admin_service_token()
+                    headers = {"Authorization": f"Bearer {token}"}
+                    params = {}
+                    if args.get("estado"):
+                        params["estado"] = str(args["estado"]).upper()
+                    res = await client.get("/citas", headers=headers, params=params)
+                    if res.status_code != 200:
+                        return json.dumps({"error": True, "mensaje": f"Error {res.status_code} al consultar agenda"}, ensure_ascii=False)
+                    citas = res.json()
+                    if not isinstance(citas, list):
+                        citas = []
+                    fecha_filtro = args.get("fecha")
+                    medico_id_filtro = args.get("medicoId")
+                    if medico_id_filtro is not None:
+                        citas = [c for c in citas if str(c.get("medicoId")) == str(medico_id_filtro)]
+                    if fecha_filtro:
+                        f_str = str(fecha_filtro)[:10]
+                        citas_fecha = [c for c in citas if str(c.get("fechaHoraInicio") or "").startswith(f_str)]
+                        return json.dumps({
+                            "fecha": f_str,
+                            "citasFecha": citas_fecha,
+                            "totalSistema": len(citas),
+                            "proximasCitas": [c for c in citas if c.get("estado") in ["CONFIRMADA", "PENDIENTE"]]
+                        }, ensure_ascii=False)
+                    return json.dumps({
+                        "fecha": None,
+                        "citasFecha": citas,
+                        "totalSistema": len(citas),
+                        "proximasCitas": [c for c in citas if c.get("estado") in ["CONFIRMADA", "PENDIENTE"]]
+                    }, ensure_ascii=False)
 
                 elif name == "consultar_metricas_dashboard":
                     res = await client.get("/dashboard/kpis")

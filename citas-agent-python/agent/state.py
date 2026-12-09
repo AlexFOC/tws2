@@ -26,6 +26,11 @@ class AgentState(TypedDict):
     herramienta_usada: Optional[str]
     resultado_herramienta: Optional[Any]
     bloqueado_seguridad: Optional[bool]
+    lane_used: Optional[str]
+    tool_exec_ms: Optional[float]
+    llm_call_1_ms: Optional[float]
+    llm_call_2_ms: Optional[float]
+    router_ms: Optional[float]
 
     # Banderas de control de flujo
     redirect_to_asesor: Optional[bool]

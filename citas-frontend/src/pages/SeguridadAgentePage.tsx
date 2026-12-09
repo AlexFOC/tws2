@@ -14,8 +14,11 @@ export default function SeguridadAgentePage() {
   const { data: supervision, isLoading: loadingSupervision, refetch: refetchSupervision } = useQuery<SupervisionAgenteResponse>({
     queryKey: ['supervision-agente'],
     queryFn: async () => {
-      // Llamada directa al proxy o puerto del agente Python
-      const res = await fetch('http://localhost:3001/api/supervision')
+      const agentOrigin = (import.meta.env.VITE_AGENT_URL || '').replace(/\/$/, '')
+      const url = agentOrigin
+        ? `${agentOrigin}/api/supervision`
+        : (window.location.hostname === 'localhost' ? 'http://localhost:3001/api/supervision' : '/api/supervision')
+      const res = await fetch(url)
       if (!res.ok) throw new Error('Error al conectar con el agente')
       return await res.json()
     },

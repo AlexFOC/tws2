@@ -434,7 +434,7 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
     # LANE 1: FAST-PATH DETERMINISTA (0 LLAMADAS A LLM, LATENCIA < 50ms)
     # =========================================================================
     # 1A. Consulta de catálogo de especialidades
-    if re.search(r"\b(que|cuales|portafolio)\s+(especialidades|servicios)\b|especialidades\s+disponibles", text_lower):
+    if re.search(r"\b(que|cuales|portafolio)\s+(especialidades|servicios(\s+medicos)?)\b|especialidades\s+disponibles|servicios\s+medicos\s+tienen", text_lower) and not re.search(r"\b(medicos|doctores)\s+y\s+especialidades\b|\b(que|cuales)\s+(medicos|doctores)\b", text_lower):
         res_med = await mcp_client.invoke_tool("buscar_medicos", {})
         try:
             medicos_raw = json.loads(res_med) if isinstance(res_med, str) else res_med
@@ -456,7 +456,7 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
         }
 
     # 1B. Consulta de directorio de médicos
-    if re.search(r"\b(que|cuales)\s+(medicos|doctores)\b|lista\s+de\s+(medicos|doctores)|quienes\s+atienden", text_lower):
+    if re.search(r"\b(que|cuales)\s+(medicos|doctores)\b|lista\s+de\s+(medicos|doctores)|quienes\s+atienden|(medicos|doctores)\s+y\s+especialidades", text_lower):
         res_med = await mcp_client.invoke_tool("buscar_medicos", {})
         try:
             medicos_raw = json.loads(res_med) if isinstance(res_med, str) else res_med
@@ -485,6 +485,82 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
             "redirect_to_asesor": False
         }
 
+    # 1C-bis. Consulta de agenda / citas del día o del sistema (RBAC estricto)
+    es_consulta_citas_agenda = (
+        re.search(r"\b(mu[e]?strame|mostrame|mostrar|ver|dime|lista|listar|cuales|que|hay)\b", text_lower)
+        and re.search(r"\bcitas?\b", text_lower)
+        and not any(k in text_lower for k in ["agendar", "agenda", "reservar", "reserva", "cancelar", "cancela", "anular", "mis citas", "mi cita", "disponib", "hay cita con"])
+    )
+    if es_consulta_citas_agenda:
+        if user_role == "ROLE_PACIENTE":
+            res_c = await mcp_client.invoke_tool("consultar_citas_paciente", {"pacienteId": user_id_num})
+            try:
+                citas_raw = json.loads(res_c) if isinstance(res_c, str) else res_c
+            except Exception:
+                citas_raw = []
+            citas_list = citas_raw if isinstance(citas_raw, list) else []
+            msg_rbac = (
+                "🔒 Por políticas de privacidad médica, solo puedo mostrarte **tus propias citas** (no la agenda de otros pacientes).\n\n"
+                + ClinicalFormatter.format_citas_paciente(citas_list)
+            )
+            return {
+                "skill_response": msg_rbac,
+                "herramienta_usada": "consultar_citas_paciente",
+                "resultado_herramienta": citas_list,
+                "lane_used": "LANE_1_FAST_PATH",
+                "redirect_to_asesor": False
+            }
+
+        # ROLE_ADMIN o ROLE_MEDICO
+        medico_propio_id = None
+        if user_role == "ROLE_MEDICO":
+            res_med = await mcp_client.invoke_tool("buscar_medicos", {})
+            try:
+                meds = json.loads(res_med) if isinstance(res_med, str) else res_med
+                for m in (meds if isinstance(meds, list) else []):
+                    if str(m.get("usuarioId")) == str(user_id_num):
+                        medico_propio_id = m.get("id")
+                        break
+            except Exception:
+                pass
+
+        tiene_fecha_explicita = any(w in text_lower for w in ["hoy", "manana", "pasado manana", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"]) or bool(re.search(r"\b20\d{2}-\d{2}-\d{2}\b", text_lower))
+        fecha_res, fecha_humana = extraer_fecha(pregunta) if tiene_fecha_explicita else (datetime.now().strftime("%Y-%m-%d"), "hoy")
+        if "todas" in text_lower and not tiene_fecha_explicita:
+            fecha_arg = None
+            etiqueta = "Todas las citas"
+        else:
+            fecha_arg = fecha_res
+            etiqueta = fecha_humana or fecha_res
+
+        tool_args = {}
+        if fecha_arg:
+            tool_args["fecha"] = fecha_arg
+        if medico_propio_id is not None:
+            tool_args["medicoId"] = medico_propio_id
+
+        res_ag = await mcp_client.invoke_tool("consultar_citas_agenda", tool_args)
+        try:
+            ag_data = json.loads(res_ag) if isinstance(res_ag, str) else res_ag
+        except Exception:
+            ag_data = {}
+        citas_fecha = ag_data.get("citasFecha", []) if isinstance(ag_data, dict) else []
+        proximas = ag_data.get("proximasCitas", []) if isinstance(ag_data, dict) else []
+
+        return {
+            "skill_response": ClinicalFormatter.format_citas_agenda(
+                citas_fecha=citas_fecha,
+                fecha_iso=fecha_arg or "Sistema",
+                fecha_humana=etiqueta if fecha_arg else "Resumen General",
+                proximas_citas=proximas,
+                user_role=user_role
+            ),
+            "herramienta_usada": "consultar_citas_agenda",
+            "resultado_herramienta": ag_data,
+            "lane_used": "LANE_1_FAST_PATH",
+            "redirect_to_asesor": False
+        }
+
     # 1D. Petición inicial de cancelación de cita (pre-fetch inmediato de citas activas del paciente)
     if re.search(r"\b(cancelar|anular)\b", text_lower) and not re.search(r"\b(cit-\d+|[a-f0-9]{6,})\b", text_lower):
         res_c = await mcp_client.invoke_tool("consultar_citas_paciente", {"pacienteId": user_id_num})
@@ -507,6 +583,140 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
             "skill_response": fast_reply,
             "herramienta_usada": "consultar_citas_paciente",
             "resultado_herramienta": citas_raw,
+            "lane_used": "LANE_1_FAST_PATH",
+            "redirect_to_asesor": False
+        }
+
+    # 1E. Petición inicial de agendamiento con especialidad/médico sin hora (Pre-fetch 0-LLM < 30ms)
+    if re.search(r"\b(agendar|reservar|quiero\s+una\s+cita|sacar\s+cita)\b", text_lower) and extraer_hora(pregunta) is None:
+        canonical_medicos_fast = [
+            {"id": 1, "nombreCompleto": "Dr. Carlos Gómez", "nombreEspecialidad": "Cardiología", "consultorio": "Cons-101"},
+            {"id": 2, "nombreCompleto": "Dr. Mario López", "nombreEspecialidad": "Pediatría", "consultorio": "Cons-202"},
+            {"id": 3, "nombreCompleto": "Dra. Elena Vargas", "nombreEspecialidad": "Dermatología", "consultorio": "Cons-301"},
+            {"id": 4, "nombreCompleto": "Dr. Roberto Sánchez", "nombreEspecialidad": "Medicina General", "consultorio": "Cons-104"},
+            {"id": 5, "nombreCompleto": "Dr. Fernando Torres", "nombreEspecialidad": "Traumatología", "consultorio": "Cons-205"},
+            {"id": 6, "nombreCompleto": "Dra. Sofía Morales", "nombreEspecialidad": "Cardiología", "consultorio": "Cons-102"},
+            {"id": 7, "nombreCompleto": "Dra. Lucía Ramírez", "nombreEspecialidad": "Pediatría", "consultorio": "Cons-203"},
+        ]
+        med_fast = buscar_medico_coincidente(pregunta, canonical_medicos_fast)
+        tiene_paciente_en_texto = bool(re.search(r"(\bdni\b|\d{7,8}|senor|señor|senora|señora|paciente\s+[a-z]+)", text_lower))
+        if med_fast and not tiene_paciente_en_texto:
+            fecha_res, fecha_humana = extraer_fecha(pregunta)
+            if not any(w in text_lower for w in ["hoy", "manana", "pasado", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"]) and not re.search(r"\b20\d{2}-\d{2}-\d{2}\b", text_lower):
+                fecha_res = datetime.now().strftime("%Y-%m-%d")
+                fecha_humana = "hoy"
+            disp_raw = await mcp_client.invoke_tool("consultar_disponibilidad", {"medicoId": med_fast["id"], "fecha": fecha_res})
+            try:
+                disp_obj = json.loads(disp_raw) if isinstance(disp_raw, str) else disp_raw
+            except Exception:
+                disp_obj = {}
+            turnos = disp_obj.get("turnosDisponibles", []) if isinstance(disp_obj, dict) else []
+            ocupados = disp_obj.get("turnosOcupados", 0) if isinstance(disp_obj, dict) else 0
+            # Si hoy no quedan turnos, intentar próximo día hábil automáticamente
+            if not turnos and fecha_humana == "hoy":
+                f_sig = datetime.now() + timedelta(days=1)
+                if f_sig.weekday() == 5:
+                    f_sig += timedelta(days=2)
+                elif f_sig.weekday() == 6:
+                    f_sig += timedelta(days=1)
+                fecha_res = f_sig.strftime("%Y-%m-%d")
+                disp_raw = await mcp_client.invoke_tool("consultar_disponibilidad", {"medicoId": med_fast["id"], "fecha": fecha_res})
+                try:
+                    disp_obj = json.loads(disp_raw) if isinstance(disp_raw, str) else disp_raw
+                    turnos = disp_obj.get("turnosDisponibles", []) if isinstance(disp_obj, dict) else []
+                    ocupados = disp_obj.get("turnosOcupados", 0) if isinstance(disp_obj, dict) else 0
+                except Exception:
+                    pass
+
+            fast_slot_msg = ClinicalFormatter.format_disponibilidad_slots(
+                medico_nombre=med_fast["nombreCompleto"],
+                especialidad=med_fast["nombreEspecialidad"],
+                consultorio=med_fast["consultorio"],
+                fecha=fecha_res,
+                turnos_disponibles=turnos,
+                turnos_ocupados=ocupados
+            )
+            if user_role == "ROLE_ADMIN":
+                fast_slot_msg += "\n\n👤 *Como Administrador, indícame el **nombre o DNI del paciente** y la **hora** que deseas confirmar.*"
+            return {
+                "skill_response": fast_slot_msg,
+                "herramienta_usada": "consultar_disponibilidad",
+                "resultado_herramienta": disp_obj,
+                "lane_used": "LANE_1_FAST_PATH",
+                "context": {
+                    **(state.get("context") or {}),
+                    "ultimo_medico_id": med_fast["id"],
+                    "ultimo_medico_nombre": med_fast["nombreCompleto"],
+                    "ultima_especialidad": med_fast["nombreEspecialidad"],
+                    "ultima_fecha": fecha_res
+                },
+                "redirect_to_asesor": False
+            }
+
+    # 1F. Consulta sobre historial clínico / expediente médico (Privacidad + Respaldo Administrativo)
+    if any(k in text_lower for k in ["historial clinico", "historia clinica", "expediente medico", "expediente clinico", "ver el historial"]):
+        if user_role == "ROLE_PACIENTE":
+            return {
+                "skill_response": (
+                    "🔒 Por políticas de privacidad médica y confidencialidad de datos de salud, no puedo mostrar "
+                    "historias clínicas ni expedientes médicos de otros pacientes.\n\n"
+                    "Si deseas consultar **tus propias citas médicas**, escribe *\"Mostrar mis citas activas\"*."
+                ),
+                "herramienta_usada": None,
+                "resultado_herramienta": None,
+                "lane_used": "LANE_1_FAST_PATH",
+                "redirect_to_asesor": False
+            }
+
+        # ROLE_ADMIN / ROLE_MEDICO: las notas/diagnósticos clínicos no se exponen en el chat,
+        # pero si menciona un paciente, podemos mostrar sus citas registradas (para Admin)
+        msg_privacidad = (
+            "🔒 **Confidencialidad Clínica:** Por seguridad institucional, este asistente no almacena ni expone "
+            "diagnósticos, recetas ni notas médicas confidenciales de historias clínicas.\n\n"
+        )
+        if user_role == "ROLE_ADMIN":
+            # Extraer posible nombre después de 'de ' (tolerando typos leves como 'juean perez')
+            m_nom = re.search(r"\bde\s+([a-z]+(?:\s+[a-z]+)?)", text_lower)
+            if m_nom:
+                criterio_pac = m_nom.group(1).strip()
+                res_p = await mcp_client.invoke_tool("buscar_paciente", {"criterio": criterio_pac})
+                try:
+                    pacs = json.loads(res_p) if isinstance(res_p, str) else res_p
+                except Exception:
+                    pacs = []
+                # Si no hubo coincidencia exacta (ej. 'juean perez'), intentar por apellido
+                if (not isinstance(pacs, list) or not pacs) and " " in criterio_pac:
+                    apellido = criterio_pac.split()[-1]
+                    res_p2 = await mcp_client.invoke_tool("buscar_paciente", {"criterio": apellido})
+                    try:
+                        pacs = json.loads(res_p2) if isinstance(res_p2, str) else res_p2
+                    except Exception:
+                        pacs = []
+
+                if isinstance(pacs, list) and pacs:
+                    pac = pacs[0]
+                    res_c = await mcp_client.invoke_tool("consultar_citas_paciente", {"pacienteId": pac["id"]})
+                    try:
+                        citas_pac = json.loads(res_c) if isinstance(res_c, str) else res_c
+                    except Exception:
+                        citas_pac = []
+                    return {
+                        "skill_response": (
+                            msg_privacidad
+                            + f"Sin embargo, como Administrador puedes revisar su ficha de citas registrada para **{pac.get('nombreCompleto')}** "
+                              f"(HC: `{pac.get('numeroHistorialClinico', 'N/A')}`, DNI: `{pac.get('dni', 'N/A')}`):\n\n"
+                            + ClinicalFormatter.format_citas_paciente(citas_pac if isinstance(citas_pac, list) else [])
+                        ),
+                        "herramienta_usada": "consultar_citas_paciente",
+                        "resultado_herramienta": citas_pac,
+                        "lane_used": "LANE_1_FAST_PATH",
+                        "redirect_to_asesor": False
+                    }
+
+        return {
+            "skill_response": msg_privacidad + "Si necesitas consultar citas programadas, dime el nombre o DNI del paciente o escribe *\"Muéstrame las citas de hoy\"*.",
+            "herramienta_usada": None,
+            "resultado_herramienta": None,
             "lane_used": "LANE_1_FAST_PATH",
             "redirect_to_asesor": False
         }
@@ -549,6 +759,39 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
             })
             prefetch_ms = (asyncio.get_event_loop().time() - t0_prefetch) * 1000.0
 
+            try:
+                disp_obj = json.loads(disp_raw) if isinstance(disp_raw, str) else disp_raw
+            except Exception:
+                disp_obj = None
+
+            if isinstance(disp_obj, dict) and "turnosDisponibles" in disp_obj:
+                turnos = disp_obj.get("turnosDisponibles", [])
+                ocupados = disp_obj.get("turnosOcupados", 0)
+                reply_slots = ClinicalFormatter.format_disponibilidad_slots(
+                    medico_nombre=medico_match.get("nombreCompleto") or medico_match.get("nombre") or "Especialista",
+                    especialidad=medico_match.get("nombreEspecialidad") or medico_match.get("especialidad") or "Medicina",
+                    consultorio=medico_match.get("consultorio") or "Consultorio Principal",
+                    fecha=fecha_res,
+                    turnos_disponibles=turnos,
+                    turnos_ocupados=ocupados
+                )
+                return {
+                    "skill_response": reply_slots,
+                    "herramienta_usada": "consultar_disponibilidad",
+                    "resultado_herramienta": disp_obj,
+                    "lane_used": "LANE_2_PREFETCH",
+                    "tool_exec_ms": round(prefetch_ms, 2),
+                    "llm_call_1_ms": 0.0,
+                    "context": {
+                        **(state.get("context") or {}),
+                        "ultimo_medico_id": medico_match["id"],
+                        "ultimo_medico_nombre": medico_match.get("nombreCompleto") or medico_match.get("nombre"),
+                        "ultima_especialidad": medico_match.get("nombreEspecialidad") or medico_match.get("especialidad"),
+                        "ultima_fecha": fecha_res
+                    },
+                    "redirect_to_asesor": False
+                }
+
             ahora = datetime.now()
             fecha_hoy_iso = ahora.strftime('%Y-%m-%d')
             hora_actual = ahora.strftime('%H:%M')
@@ -580,7 +823,7 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
             messages_lane2 = [SystemMessage(content=prompt_lane2)] + historial
 
             try:
-                llm = get_llm(temperature=0.0, max_tokens=90)
+                llm = get_llm(temperature=0.0)
                 t0_llm = asyncio.get_event_loop().time()
                 ai_resp = await llm.ainvoke(messages_lane2)
                 llm_ms = (asyncio.get_event_loop().time() - t0_llm) * 1000.0
@@ -610,7 +853,7 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
                 t_name = getattr(tool, "name", "")
                 if t_name in ["consultar_auditoria", "consultar_usuarios"] and user_role != "ROLE_ADMIN":
                     continue
-                if t_name == "consultar_metricas_dashboard" and user_role == "ROLE_PACIENTE":
+                if t_name in ["consultar_metricas_dashboard", "consultar_citas_agenda"] and user_role == "ROLE_PACIENTE":
                     continue
                 schema = await mcp_client.get_tool_schema(t_name)
                 if schema:
@@ -631,8 +874,12 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
             )
             system_prompt = f"{STATIC_SYSTEM_PREFIX}\n\n{dynamic_suffix}"
 
-            # Ventana deslizante (últimos 6 mensajes)
-            recent_history = list(state.get("messages", []))[-6:]
+            # Ventana deslizante (últimos 6 mensajes válidos, sin fragmentos truncados)
+            raw_hist = list(state.get("messages", []))[-6:]
+            recent_history = [
+                m for m in raw_hist[:-1]
+                if len(str(getattr(m, "content", "")).strip()) >= 4
+            ] + (raw_hist[-1:] if raw_hist else [])
             messages = [SystemMessage(content=system_prompt)] + recent_history
 
             if openai_tools:
@@ -643,9 +890,17 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
                 executed_history = []
                 seen_tool_calls = set()
 
+                async def _invoke_tools_resilient(msgs):
+                    try:
+                        return await llm_with_tools.ainvoke(msgs)
+                    except Exception as err_llm:
+                        logger.warning(f"LLM primario falló en Lane 3 ({err_llm}), intentando respaldo gemini-3.1-flash-lite...")
+                        backup = get_llm(temperature=0.0, model_override="gemini-3.1-flash-lite").bind_tools(openai_tools)
+                        return await backup.ainvoke(msgs)
+
                 # Bucle multi-paso (hasta 3 rondas) para encadenar búsqueda -> agendamiento/cancelación
                 for _step in range(3):
-                    ai_msg = await llm_with_tools.ainvoke(current_messages)
+                    ai_msg = await _invoke_tools_resilient(current_messages)
                     if not ai_msg.tool_calls:
                         return {
                             "skill_response": ai_msg.content if isinstance(ai_msg.content, str) else str(ai_msg.content),
@@ -693,7 +948,10 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
                     ]
 
                 # Si completó las 3 rondas con herramientas, redactar respuesta final sin tools
-                final_response = await llm.ainvoke(current_messages)
+                try:
+                    final_response = await llm.ainvoke(current_messages)
+                except Exception:
+                    final_response = await get_llm(temperature=0.0, model_override="gemini-3.1-flash-lite").ainvoke(current_messages)
                 return {
                     "skill_response": final_response.content if isinstance(final_response.content, str) else str(final_response.content),
                     "herramienta_usada": last_tool_name,
@@ -701,14 +959,6 @@ async def consulta_mcp_skill_node(state: AgentState) -> Dict[str, Any]:
                     "lane_used": "LANE_3_AGENTIC",
                     "redirect_to_asesor": False
                 }
-
-                return {
-                    "skill_response": ai_msg.content if isinstance(ai_msg.content, str) else str(ai_msg.content),
-                    "lane_used": "LANE_3_AGENTIC",
-                    "redirect_to_asesor": False
-                }
-        except Exception as e:
-            logger.warning(f"Procesamiento LLM falló ({e}), activando motor de intenciones médicas autónomo...")
         except Exception as e:
             logger.warning(f"Procesamiento LLM falló ({e}), activando motor de intenciones médicas autónomo...")
 

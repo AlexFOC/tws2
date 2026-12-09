@@ -30,6 +30,9 @@ INSTRUCCIONES:
             response = await llm.ainvoke(messages)
             return {
                 "skill_response": response.content if isinstance(response.content, str) else str(response.content),
+                "herramienta_usada": None,
+                "resultado_herramienta": None,
+                "lane_used": "LANE_2_PREFETCH",
                 "redirect_to_asesor": True
             }
         except Exception as e:
@@ -40,5 +43,8 @@ INSTRUCCIONES:
             "Comprendido. Te estoy comunicando con el equipo de **Recepción y Atención al Paciente** "
             "del Centro Médico para brindarte asistencia personalizada. Un asesor se comunicará contigo en breve."
         ),
+        "herramienta_usada": None,
+        "resultado_herramienta": None,
+        "lane_used": "LANE_1_FAST_PATH",
         "redirect_to_asesor": True
     }

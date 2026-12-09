@@ -4,9 +4,12 @@
 
 FROM python:3.11-slim
 
-# Evitar escritura de bytecode y habilitar buffer en logs
+# Evitar escritura de bytecode, habilitar logs y contener memoria ONNX en contenedores de 512MB
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV OMP_NUM_THREADS=1
+ENV OPENBLAS_NUM_THREADS=1
+ENV MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 

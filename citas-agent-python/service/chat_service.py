@@ -22,6 +22,49 @@ from agent.formatters.clinical_formatter import ClinicalFormatter
 
 logger = logging.getLogger("chat_service")
 
+_LIVE_VOLATILE_KEYWORDS = [
+    "cita", "citas", "agenda", "auditor", "usuario", "usuarios",
+    "metrica", "metricas", "kpi", "kpis", "dashboard"
+]
+
+_OPERATIONAL_OR_WORKFLOW_KEYWORDS = [
+    "cita", "citas", "agend", "reserv", "cancel", "anul", "reprogram",
+    "disponib", "horario", "turno", "atiende", "auditor", "usuario",
+    "metrica", "kpi", "dashboard", "doctor", "medico", "paciente",
+    "consultorio", "historial", "historia clinica", "expediente",
+    "puedo ver", "quien eres", "eres paciente",
+    "hoy", "manana", "lunes", "martes", "miercoles",
+    "jueves", "viernes", "sabado", "domingo", "asesor", "humano",
+    "persona", "recepcionista", "dni", "cit-"
+]
+
+
+def should_bypass_response_cache(norm_text: str, raw_text: str) -> bool:
+    """Evita cachear respuestas sobre datos operacionales vivos (citas, auditoría, usuarios, mutaciones)."""
+    if is_mutation_query(raw_text):
+        return True
+    return any(k in norm_text for k in _LIVE_VOLATILE_KEYWORDS)
+
+
+def is_operational_or_followup_query(norm_text: str) -> bool:
+    """Determina si el mensaje requiere StateGraph (herramientas MCP, RBAC o historial multi-turno)."""
+    if len(norm_text.split()) <= 4:
+        return True
+    return any(k in norm_text for k in _OPERATIONAL_OR_WORKFLOW_KEYWORDS)
+
+
+async def _stream_text_chunks(text: str, chunk_words: int = 6):
+    """Emite chunks de texto de forma instantánea (< 5ms totales) sin sleep artificial."""
+    words = text.split(" ")
+    accum = ""
+    for i in range(0, len(words), chunk_words):
+        part = " ".join(words[i:i + chunk_words])
+        sep = " " if i > 0 else ""
+        tok = sep + part
+        accum += tok
+        yield tok, accum
+        await asyncio.sleep(0)
+
 
 async def process_chat_message(req: ChatRequest, profiler: Optional[LatencyProfiler] = None) -> ChatResponse:
     """
@@ -97,10 +140,12 @@ async def process_chat_message(req: ChatRequest, profiler: Optional[LatencyProfi
     # =========================================================================
     # CAPA 2: LOOKUP DE CACHÉ MULTICAPA EN REDIS (EXACTO + SEMÁNTICO)
     # =========================================================================
+    norm_msg = normalize_query_text(mensaje_texto)
     is_mutation = is_mutation_query(mensaje_texto)
-    is_public_scope = not any(k in normalize_query_text(mensaje_texto) for k in ["mis citas", "mi cita", "mi perfil", "mi historial"])
+    bypass_cache = should_bypass_response_cache(norm_msg, mensaje_texto)
+    is_public_scope = not any(k in norm_msg for k in ["mis citas", "mi cita", "mi perfil", "mi historial", "auditor", "usuario", "metrica", "kpi", "citas"])
 
-    if not is_mutation:
+    if not bypass_cache:
         with profiler.measure("cache_lookup_ms"):
             # 2A: Caché Exacto Normalizado (< 2 ms)
             exact_hit = await redis_cache_manager.get_exact_cache(
@@ -213,7 +258,7 @@ async def process_chat_message(req: ChatRequest, profiler: Optional[LatencyProfi
     # =========================================================================
     # CAPA 4: ESCRITURA ASÍNCRONA EN CACHÉ (NON-BLOCKING BACKGROUND TASK)
     # =========================================================================
-    if not is_mutation and not redirect_asesor and reply_text:
+    if not bypass_cache and not redirect_asesor and reply_text:
         async def _persist_cache_task():
             try:
                 await redis_cache_manager.set_exact_cache(
@@ -292,64 +337,36 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         yield f"event: done\ndata: {json.dumps({'reply': msg_bloqueo, 'status': 'BLOCKED'})}\n\n"
         return
 
-    # CAPA 2: CACHE HIT (EXACT / SEMANTIC) STREAMING INSTANTÁNEO (< 5ms)
-    is_mutation = is_mutation_query(mensaje_texto)
-    is_public_scope = not any(k in normalize_query_text(mensaje_texto) for k in ["mis citas", "mi cita", "mi perfil"])
-
-    if not is_mutation:
-        # 2A: Exact
-        exact_hit = await redis_cache_manager.get_exact_cache(mensaje_texto, str(user_id), user_role, is_public_scope)
-        if exact_hit:
-            profiler.cache_status = "HIT_EXACT"
-            profiler.lane_used = "LANE_1_FAST_PATH"
-            profiler.record_ttft()
-            profiler.finish()
-
-            cached_text = exact_hit.get("reply", "")
-            yield f"event: status\ndata: {json.dumps({'status': 'cache_hit', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
-
-            # Stream words with micro-intervals for natural UI animation
-            words = cached_text.split(" ")
-            accum = ""
-            for i, w in enumerate(words):
-                sep = " " if i > 0 else ""
-                accum += sep + w
-                yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-                await asyncio.sleep(0.005)
-
-            yield f"event: meta\ndata: {json.dumps({'intencion': exact_hit.get('intencion'), 'cache_status': 'HIT_EXACT', 'profiler': profiler.to_dict()})}\n\n"
-            yield f"event: done\ndata: {json.dumps({'reply': cached_text, 'status': 'COMPLETED', 'context': exact_hit.get('context', {})})}\n\n"
-            return
-
-        # 2B: Semantic
-        sem_result = await redis_cache_manager.get_semantic_cache(mensaje_texto, str(user_id), user_role, is_public_scope)
-        if sem_result:
-            sem_hit, _ = sem_result
-            profiler.cache_status = "HIT_SEMANTIC"
-            profiler.lane_used = "LANE_1_FAST_PATH"
-            profiler.record_ttft()
-            profiler.finish()
-
-            cached_text = sem_hit.get("reply", "")
-            yield f"event: status\ndata: {json.dumps({'status': 'cache_hit_semantic', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
-
-            words = cached_text.split(" ")
-            accum = ""
-            for i, w in enumerate(words):
-                sep = " " if i > 0 else ""
-                accum += sep + w
-                yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-                await asyncio.sleep(0.005)
-
-            yield f"event: meta\ndata: {json.dumps({'intencion': sem_hit.get('intencion'), 'cache_status': 'HIT_SEMANTIC', 'profiler': profiler.to_dict()})}\n\n"
-            yield f"event: done\ndata: {json.dumps({'reply': cached_text, 'status': 'COMPLETED', 'context': sem_hit.get('context', {})})}\n\n"
-            return
-
-    # CAPA 2.5: FAST-PATH DETERMINISTA EN STREAMING (TTFT < 25ms)
+    # CAPA 2A: EXACT CACHE HIT (< 1 ms)
     norm = normalize_query_text(mensaje_texto)
+    is_mutation = is_mutation_query(mensaje_texto)
+    bypass_cache = should_bypass_response_cache(norm, mensaje_texto)
+    is_public_scope = not any(k in norm for k in ["mis citas", "mi cita", "mi perfil", "mi historial", "auditor", "usuario", "metrica", "kpi", "citas"])
 
-    # 2.5A Catálogo de Especialidades / Servicios
-    if re.search(r"\b(que|cuales|portafolio)\s+(especialidades|servicios)\b|especialidades\s+disponibles", norm):
+    if not bypass_cache:
+        with profiler.measure("cache_lookup_ms"):
+            exact_hit = await redis_cache_manager.get_exact_cache(mensaje_texto, str(user_id), user_role, is_public_scope)
+            if exact_hit:
+                profiler.cache_status = "HIT_EXACT"
+                profiler.lane_used = "LANE_1_FAST_PATH"
+                profiler.record_ttft()
+
+                cached_text = exact_hit.get("reply", "")
+                yield f"event: status\ndata: {json.dumps({'status': 'cache_hit', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
+
+                async for tok, accum in _stream_text_chunks(cached_text):
+                    yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+
+                profiler.finish()
+                yield f"event: meta\ndata: {json.dumps({'intencion': exact_hit.get('intencion'), 'cache_status': 'HIT_EXACT', 'profiler': profiler.to_dict()})}\n\n"
+                yield f"event: done\ndata: {json.dumps({'reply': cached_text, 'status': 'COMPLETED', 'context': exact_hit.get('context', {})})}\n\n"
+                return
+    else:
+        profiler.cache_status = "BYPASS_LIVE_OR_MUTATION"
+
+    # CAPA 2.5: FAST-PATH DETERMINISTA EN STREAMING (< 10 ms, sin costo de embedding ONNX ni LLM)
+    # 2.5A Catálogo de Especialidades / Servicios Médicos
+    if re.search(r"\b(que|cuales|portafolio)\s+(especialidades|servicios(\s+medicos)?)\b|especialidades\s+disponibles|servicios\s+medicos\s+tienen", norm) and not re.search(r"\b(medicos|doctores)\s+y\s+especialidades\b|\b(que|cuales)\s+(medicos|doctores)\b", norm):
         res_med = await mcp_client.invoke_tool("buscar_medicos", {})
         try:
             medicos_raw = json.loads(res_med) if isinstance(res_med, str) else res_med
@@ -369,13 +386,8 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         profiler.record_ttft()
         yield f"event: status\ndata: {json.dumps({'status': 'fast_path', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
 
-        words = fast_reply.split(" ")
-        accum = ""
-        for i, w in enumerate(words):
-            sep = " " if i > 0 else ""
-            accum += sep + w
-            yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-            await asyncio.sleep(0.003)
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
 
         profiler.finish()
         yield f"event: meta\ndata: {json.dumps({'intencion': 'CONSULTA_MCP', 'herramientaEjecutada': 'buscar_medicos', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
@@ -384,7 +396,7 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         return
 
     # 2.5B Directorio de Médicos
-    if re.search(r"\b(que|cuales)\s+(medicos|doctores)\b|lista\s+de\s+(medicos|doctores)|quienes\s+atienden", norm):
+    if re.search(r"\b(que|cuales)\s+(medicos|doctores)\b|lista\s+de\s+(medicos|doctores)|quienes\s+atienden|(medicos|doctores)\s+y\s+especialidades", norm):
         res_med = await mcp_client.invoke_tool("buscar_medicos", {})
         try:
             medicos_raw = json.loads(res_med) if isinstance(res_med, str) else res_med
@@ -396,13 +408,8 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         profiler.record_ttft()
         yield f"event: status\ndata: {json.dumps({'status': 'fast_path', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
 
-        words = fast_reply.split(" ")
-        accum = ""
-        for i, w in enumerate(words):
-            sep = " " if i > 0 else ""
-            accum += sep + w
-            yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-            await asyncio.sleep(0.003)
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
 
         profiler.finish()
         yield f"event: meta\ndata: {json.dumps({'intencion': 'CONSULTA_MCP', 'herramientaEjecutada': 'buscar_medicos', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
@@ -411,20 +418,15 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         return
 
     # 2.5C Saludos simples
-    if any(s in norm for s in ["hola", "buenos dias", "buenas tardes", "buenas noches", "saludos"]) and len(norm.split()) <= 3:
+    if any(s in norm for s in ["hola", "buenos dias", "buenas tardes", "buenas noches", "saludos"]) and len(norm.split()) <= 3 and not any(k in norm for k in ["cita", "medico", "doctor", "agenda", "cancelar", "servicio", "especialidad"]):
         fast_reply = ClinicalFormatter.format_saludo(req.user_name, user_role)
         profiler.cache_status = "FAST_PATH"
         profiler.lane_used = "LANE_1_FAST_PATH"
         profiler.record_ttft()
         yield f"event: status\ndata: {json.dumps({'status': 'fast_path', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
 
-        words = fast_reply.split(" ")
-        accum = ""
-        for i, w in enumerate(words):
-            sep = " " if i > 0 else ""
-            accum += sep + w
-            yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-            await asyncio.sleep(0.003)
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
 
         profiler.finish()
         yield f"event: meta\ndata: {json.dumps({'intencion': 'SALUDO', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
@@ -440,13 +442,8 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         profiler.record_ttft()
         yield f"event: status\ndata: {json.dumps({'status': 'fuera_de_ambito', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
 
-        words = fast_reply.split(" ")
-        accum = ""
-        for i, w in enumerate(words):
-            sep = " " if i > 0 else ""
-            accum += sep + w
-            yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-            await asyncio.sleep(0.003)
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
 
         profiler.finish()
         yield f"event: meta\ndata: {json.dumps({'intencion': 'FUERA_DE_AMBITO', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
@@ -454,13 +451,60 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         asyncio.create_task(redis_cache_manager.set_exact_cache(mensaje_texto, str(user_id), user_role, {"reply": fast_reply, "intencion": "FUERA_DE_AMBITO"}, is_public=True))
         return
 
+    # 2.5E Identidad del asistente y aclaraciones cortas (Fast-Path < 5ms, evita LLM lento/truncado)
+    if any(k in norm for k in ["quien eres", "eres paciente", "que eres", "que haces", "como funcionas", "no entiendo", "ayuda"]):
+        fast_reply = ClinicalFormatter.format_identidad(req.user_name, user_role)
+        profiler.cache_status = "FAST_PATH"
+        profiler.lane_used = "LANE_1_FAST_PATH"
+        profiler.record_ttft()
+        yield f"event: status\ndata: {json.dumps({'status': 'fast_path', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+        profiler.finish()
+        yield f"event: meta\ndata: {json.dumps({'intencion': 'SALUDO', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'reply': fast_reply, 'status': 'COMPLETED'})}\n\n"
+        return
+
+    if norm in ["que", "como", "a ya", "aya", "ah ya", "ok", "okay", "perfecto", "listo", "ya", "entiendo", "bien", "gracias", "muchas gracias", "si", "no"]:
+        fast_reply = ClinicalFormatter.format_aclaracion_corta(user_role)
+        profiler.cache_status = "FAST_PATH"
+        profiler.lane_used = "LANE_1_FAST_PATH"
+        profiler.record_ttft()
+        yield f"event: status\ndata: {json.dumps({'status': 'fast_path', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
+        async for tok, accum in _stream_text_chunks(fast_reply):
+            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+        profiler.finish()
+        yield f"event: meta\ndata: {json.dumps({'intencion': 'SALUDO', 'lane': 'LANE_1_FAST_PATH', 'profiler': profiler.to_dict()})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'reply': fast_reply, 'status': 'COMPLETED'})}\n\n"
+        return
+
+    # CAPA 2B: SEMANTIC CACHE HIT (< 25 ms vía RediSearch HNSW + ONNX)
+    if not bypass_cache:
+        with profiler.measure("cache_lookup_ms"):
+            sem_result = await redis_cache_manager.get_semantic_cache(mensaje_texto, str(user_id), user_role, is_public_scope)
+            if sem_result:
+                sem_hit, _ = sem_result
+                profiler.cache_status = "HIT_SEMANTIC"
+                profiler.lane_used = "LANE_1_FAST_PATH"
+                profiler.record_ttft()
+
+                cached_text = sem_hit.get("reply", "")
+                yield f"event: status\ndata: {json.dumps({'status': 'cache_hit_semantic', 'lane': 'LANE_1_FAST_PATH'})}\n\n"
+
+                async for tok, accum in _stream_text_chunks(cached_text):
+                    yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+
+                profiler.finish()
+                yield f"event: meta\ndata: {json.dumps({'intencion': sem_hit.get('intencion'), 'cache_status': 'HIT_SEMANTIC', 'profiler': profiler.to_dict()})}\n\n"
+                yield f"event: done\ndata: {json.dumps({'reply': cached_text, 'status': 'COMPLETED', 'context': sem_hit.get('context', {})})}\n\n"
+                return
+
     # CAPA 3: PROCESAMIENTO GENERAL EN GRAFO CON STREAMING REAL DE TOKENS
     from config.llm_factory import get_llm, is_llm_available
 
-    # 3A: Streaming directo de tokens para consultas abiertas/generativas (TTFT < 600ms)
-    if is_llm_available() and not is_mutation and not any(k in norm for k in ["agendar", "agenda", "cancelar", "cancela", "auditoria"]):
+    # 3A: Streaming directo SOLO para consultas informativas/educativas puras (sin herramientas MCP ni citas ni contexto multi-turno)
+    if is_llm_available() and not is_mutation and not is_operational_or_followup_query(norm):
         yield f"event: status\ndata: {json.dumps({'status': 'generando_respuesta', 'lane': 'LANE_2_STREAMING'})}\n\n"
-        llm_stream = get_llm(temperature=0.0, max_tokens=250, streaming=True)
         system_prompt = (
             f"Eres el Asistente Clínico Inteligente Oficial de {settings.CLIENT_NAME_TITLE}.\n"
             f"Tu propósito y funciones están ESTRICTAMENTE limitados a la atención en salud, especialidades y gestión de citas del centro médico.\n\n"
@@ -474,13 +518,28 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         ]
         accum = ""
         try:
+            llm_stream = get_llm(temperature=0.0, streaming=True)
             async for chunk in llm_stream.astream(prompt_messages):
                 tok = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
                 if tok:
                     profiler.record_ttft()
                     accum += tok
                     yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+        except Exception as e:
+            logger.warning(f"Streaming directo primario falló ({e}), intentando modelo de respaldo...")
+            if not accum:
+                try:
+                    llm_backup = get_llm(temperature=0.0, streaming=True, model_override="gemini-3.1-flash-lite")
+                    async for chunk in llm_backup.astream(prompt_messages):
+                        tok = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+                        if tok:
+                            profiler.record_ttft()
+                            accum += tok
+                            yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
+                except Exception as e2:
+                    logger.warning(f"Streaming respaldo falló ({e2}), continuando con StateGraph...")
 
+        if accum and len(accum.strip()) >= 12:
             profiler.lane_used = "LANE_2_STREAMING"
             profiler.finish()
             response_payload = {
@@ -492,13 +551,13 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
             }
             yield f"event: meta\ndata: {json.dumps({'intencion': 'CONSULTA_MCP', 'lane': 'LANE_2_STREAMING', 'profiler': profiler.to_dict()})}\n\n"
             yield f"event: done\ndata: {json.dumps(response_payload)}\n\n"
-            asyncio.create_task(redis_cache_manager.set_exact_cache(mensaje_texto, str(user_id), user_role, response_payload, is_public=is_public_scope, ttl=600))
+            if not bypass_cache:
+                asyncio.create_task(redis_cache_manager.set_exact_cache(mensaje_texto, str(user_id), user_role, response_payload, is_public=is_public_scope, ttl=600))
             return
-        except Exception as e:
-            logger.warning(f"Streaming directo falló ({e}), continuando con StateGraph fallback...")
 
-    # 3B: Procesamiento de mutaciones y multi-paso en StateGraph
-    agent = await get_agent()
+    # 3B: Procesamiento completo con StateGraph, RBAC, Tools MCP y Checkpointer
+    with profiler.measure("checkpoint_read_ms"):
+        agent = await get_agent()
     initial_state = {
         "messages": [HumanMessage(content=security_check.sanitized_text)] if security_check.sanitized_text else [],
         "user_id": user_id,
@@ -526,14 +585,9 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
     if not reply_text:
         reply_text = "Disculpa, ¿en qué más te puedo colaborar hoy en el Centro Médico?"
 
-    # Transmitir el texto en chunks
-    words = reply_text.split(" ")
-    accum = ""
-    for i, w in enumerate(words):
-        sep = " " if i > 0 else ""
-        accum += sep + w
-        yield f"event: token\ndata: {json.dumps({'token': sep + w, 'accumulated': accum})}\n\n"
-        await asyncio.sleep(0.008)
+    # Transmitir el texto en chunks instantáneos sin sleep artificial
+    async for tok, accum in _stream_text_chunks(reply_text):
+        yield f"event: token\ndata: {json.dumps({'token': tok, 'accumulated': accum})}\n\n"
 
     intencion = final_state.get("intencion", "CONSULTA_MCP")
     redirect_asesor = bool(final_state.get("redirect_to_asesor", False))
@@ -551,8 +605,8 @@ async def stream_chat_message(req: ChatRequest) -> AsyncGenerator[str, None]:
         "context": updated_context
     }
 
-    # Guardar en caché asíncronamente
-    if not is_mutation and not redirect_asesor and reply_text:
+    # Guardar en caché asíncronamente (solo si no es mutación ni datos operacionales vivos)
+    if not bypass_cache and not redirect_asesor and reply_text:
         async def _persist_task():
             try:
                 await redis_cache_manager.set_exact_cache(

@@ -297,6 +297,9 @@ class RedisCacheManager:
         """Guarda una respuesta en el caché exacto normalizado."""
         if is_mutation_query(text):
             return
+        reply_val = str(payload.get("reply") or payload.get("respuesta") or "").strip()
+        if len(reply_val) < 12:
+            return
 
         norm = normalize_query_text(text)
         if not norm:
@@ -429,6 +432,9 @@ class RedisCacheManager:
         """Guarda el documento y vector en RediSearch."""
         if is_mutation_query(text):
             return
+        reply_val = str(payload.get("reply") or payload.get("respuesta") or "").strip()
+        if len(reply_val) < 12:
+            return
 
         query_vec = await self.get_embedding(text)
         if query_vec is None:
@@ -503,7 +509,14 @@ class RedisCacheManager:
         logger.info(f"🔄 [INVALIDATION] Invalidando caché por mutación: medico={medico_id}, fecha={fecha}, paciente={paciente_id}")
         r = await self.get_redis()
         try:
-            keys_to_delete = ["tool_cache:metricas_dashboard"]
+            keys_to_delete = ["tool_cache:metricas_dashboard", "tool_cache:citas_agenda_all"]
+            cursor = 0
+            while True:
+                cursor, matching = await r.scan(cursor, match="tool_cache:citas_agenda:*", count=50)
+                for k in matching:
+                    keys_to_delete.append(k.decode("utf-8") if isinstance(k, bytes) else str(k))
+                if cursor == 0:
+                    break
 
             if medico_id and fecha:
                 keys_to_delete.append(f"tool_cache:disponibilidad:{medico_id}:{fecha}")

@@ -31,7 +31,7 @@ async def fuera_ambito_skill_node(state: AgentState):
     capacidades = _CAPACIDADES_POR_ROL[user_role]
 
     if is_llm_available():
-        llm = get_llm(temperature=0.0, max_tokens=140)
+        llm = get_llm(temperature=0.0)
         system_prompt = f"""Eres el Asistente Virtual Oficial de {settings.CLIENT_NAME_TITLE}.
 El usuario ({user_name or 'usuario'}, rol: {user_role}) ha escrito algo que se sale completamente del contexto del centro médico.
 
@@ -41,12 +41,16 @@ REGLAS INQUEBRANTABLES:
 3. Menciona de manera natural en qué sí puedes ayudarle ({capacidades}) e invítalo cordialmente a hacer una consulta médica o de turnos."""
 
         try:
-            messages = [SystemMessage(content=system_prompt)] + list(state.get("messages", []))
+            last_msg = state["messages"][-1:] if state.get("messages") else []
+            messages = [SystemMessage(content=system_prompt)] + last_msg
             response = await llm.ainvoke(messages)
             content = response.content if isinstance(response.content, str) else str(response.content)
-            if content and content.strip():
+            if content and len(content.strip()) >= 12:
                 return {
                     "skill_response": content.strip(),
+                    "herramienta_usada": None,
+                    "resultado_herramienta": None,
+                    "lane_used": "LANE_2_PREFETCH",
                     "redirect_to_asesor": False
                 }
         except Exception as e:
@@ -59,5 +63,8 @@ REGLAS INQUEBRANTABLES:
             f"consultas relacionadas con nuestros servicios médicos. Con gusto puedo ayudarte a {capacidades}; "
             "¿hay algo de esto en lo que te pueda colaborar hoy?"
         ),
+        "herramienta_usada": None,
+        "resultado_herramienta": None,
+        "lane_used": "LANE_1_FAST_PATH",
         "redirect_to_asesor": False
     }

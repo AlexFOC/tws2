@@ -121,7 +121,7 @@ class ClinicalFormatter:
 
         horas = []
         for s in turnos_disponibles:
-            fhi = s.get("fechaHoraInicio") or s.get("hora") or ""
+            fhi = s.get("fechaHoraInicio") or s.get("horaInicio") or s.get("hora") or ""
             hora_str = fhi[11:16] if "T" in str(fhi) else str(fhi)[:5]
             if hora_str:
                 horas.append(f"`{hora_str}`")
@@ -151,9 +151,9 @@ class ClinicalFormatter:
         filas = []
         for c in citas:
             cod = c.get("codigoCita", "N/A")
-            med = c.get("nombreMedico", "Médico General")
-            esp = c.get("especialidad", "Consulta")
-            fhi = c.get("fechaHoraInicio", "")
+            med = c.get("nombreMedico") or c.get("medico") or "Médico General"
+            esp = c.get("especialidad") or c.get("nombreEspecialidad") or "Consulta"
+            fhi = c.get("fechaHoraInicio") or c.get("fechaHora") or ""
             fecha_str = fhi.replace("T", " ")[:16] if fhi else "Por confirmar"
             est = c.get("estado", "PROGRAMADA")
             filas.append(f"- 🎫 **Cita `{cod}`** | **{med}** ({esp}) | 📆 **{fecha_str}** | Estado: `{est}`")
@@ -163,6 +163,60 @@ class ClinicalFormatter:
             f"### 📋 Tus Citas Médicas Programadas\n\n"
             f"{citas_txt}\n\n"
             f"💡 *Para cancelar alguna de ellas, indica su código (ejemplo: 'Cancelar cita {citas[0].get('codigoCita', '')}').*"
+        )
+
+    @staticmethod
+    def format_citas_agenda(
+        citas_fecha: List[Dict[str, Any]],
+        fecha_iso: str,
+        fecha_humana: Optional[str] = None,
+        proximas_citas: Optional[List[Dict[str, Any]]] = None,
+        user_role: str = "ROLE_ADMIN"
+    ) -> str:
+        etiqueta_fecha = f"{fecha_humana} ({fecha_iso})" if fecha_humana else fecha_iso
+        titulo_scope = "Agenda Clínica Institucional" if user_role == "ROLE_ADMIN" else "Tu Agenda Médica"
+
+        if not citas_fecha:
+            msg = (
+                f"### 📅 {titulo_scope} — {etiqueta_fecha}\n\n"
+                f"No hay citas médicas registradas para **{etiqueta_fecha}**."
+            )
+            if proximas_citas:
+                filas_prox = []
+                for c in proximas_citas[:6]:
+                    cod = c.get("codigoCita", "N/A")
+                    pac = c.get("nombrePaciente", "Paciente")
+                    med = c.get("nombreMedico", "Médico")
+                    esp = c.get("especialidad", "")
+                    fhi = str(c.get("fechaHoraInicio", "")).replace("T", " ")[:16]
+                    est = c.get("estado", "CONFIRMADA")
+                    filas_prox.append(f"| `{cod}` | **{fhi}** | {pac} | {med} ({esp}) | `{est}` |")
+                tabla_prox = (
+                    "| Código | Fecha y Hora | Paciente | Médico | Estado |\n"
+                    "| :--- | :--- | :--- | :--- | :--- |\n" + "\n".join(filas_prox)
+                )
+                msg += f"\n\n#### 🗓️ Próximas o Recientes Citas en Sistema ({len(proximas_citas)})\n{tabla_prox}"
+            return msg
+
+        filas = []
+        for c in citas_fecha:
+            cod = c.get("codigoCita", "N/A")
+            pac = c.get("nombrePaciente", "Paciente")
+            med = c.get("nombreMedico", "Médico")
+            esp = c.get("especialidad", "")
+            fhi = str(c.get("fechaHoraInicio", ""))
+            hora_str = fhi[11:16] if "T" in fhi else fhi[:16]
+            est = c.get("estado", "CONFIRMADA")
+            filas.append(f"| `{cod}` | **{hora_str}** | {pac} | {med} ({esp}) | `{est}` |")
+
+        tabla = (
+            "| Código | Hora | Paciente | Médico | Estado |\n"
+            "| :--- | :--- | :--- | :--- | :--- |\n" + "\n".join(filas)
+        )
+        return (
+            f"### 📅 {titulo_scope} — {etiqueta_fecha}\n"
+            f"Se encontraron **{len(citas_fecha)}** cita(s) registrada(s):\n\n"
+            f"{tabla}"
         )
 
     @staticmethod
@@ -190,4 +244,40 @@ class ClinicalFormatter:
             f"- ❌ **Cancelar citas:** Anulación de turnos con confirmación en el sistema.\n\n"
             f"⚠️ *Por políticas de confidencialidad institucional, no puedo responder preguntas sobre temas ajenos a la salud o al centro médico.*\n\n"
             f"¿En qué tema médico o cita te puedo colaborar hoy?"
+        )
+
+    @staticmethod
+    def format_identidad(user_name: Optional[str] = None, user_role: str = "ROLE_PACIENTE") -> str:
+        saludo = f"¡Hola **{user_name}**! " if user_name else "¡Hola! "
+        rol_tag = str(user_role or "ROLE_PACIENTE").upper()
+        if "ADMIN" in rol_tag:
+            rol_desc = "tu sesión actual tiene rol de **Administrador** (acceso completo a agenda institucional, métricas, auditoría y usuarios)"
+            ejemplos = "- *\"Muéstrame las citas que hay hoy\"*\n- *\"Quiero agendar una cita para traumatología\"*\n- *\"Muéstrame el directorio de usuarios o auditoría\"*"
+        elif "MEDIC" in rol_tag or "DOCTOR" in rol_tag:
+            rol_desc = "tu sesión actual tiene rol de **Médico** (acceso a tu agenda clínica y disponibilidad de consultorios)"
+            ejemplos = "- *\"Muéstrame mis citas de hoy\"*\n- *\"¿Qué especialidades y médicos atienden?\"*"
+        else:
+            rol_desc = "tu sesión actual tiene rol de **Paciente** (acceso a disponibilidad, especialistas y gestión de tus propias citas)"
+            ejemplos = "- *\"¿Qué especialidades médicas tienen?\"*\n- *\"Ver horarios de Cardiología\"*\n- *\"Mostrar mis citas activas\"*"
+
+        return (
+            f"{saludo}Soy el **Asistente Clínico Inteligente Oficial** de **{settings.CLIENT_NAME_TITLE}**.\n\n"
+            f"No soy un paciente: {rol_desc}.\n\n"
+            f"Puedes preguntarme cosas como:\n{ejemplos}\n\n"
+            f"¿En qué te puedo colaborar ahora?"
+        )
+
+    @staticmethod
+    def format_aclaracion_corta(user_role: str = "ROLE_PACIENTE") -> str:
+        rol_tag = str(user_role or "ROLE_PACIENTE").upper()
+        if "ADMIN" in rol_tag:
+            sugerencia = "consultar **las citas de hoy**, ver **métricas/auditoría**, buscar **disponibilidad** o **agendar una cita** para un paciente"
+        elif "MEDIC" in rol_tag or "DOCTOR" in rol_tag:
+            sugerencia = "revisar **tu agenda de hoy**, ver **horarios disponibles** o consultar el **directorio de especialistas**"
+        else:
+            sugerencia = "consultar **especialidades**, ver **horarios disponibles**, **agendar** o **revisar/cancelar tus citas**"
+
+        return (
+            f"¡Listo! Indícame en qué te puedo ayudar en **{settings.CLIENT_NAME_TITLE}**.\n\n"
+            f"Por ejemplo, puedes {sugerencia}."
         )

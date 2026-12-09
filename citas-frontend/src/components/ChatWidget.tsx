@@ -171,7 +171,7 @@ export default function ChatWidget() {
 
           {/* Área de Mensajes */}
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-gray-50/60">
-            {mensajes.map(m => (
+            {mensajes.filter(m => m.remitente === 'usuario' || m.texto.length > 0).map(m => (
               <div
                 key={m.id}
                 className={`flex items-start gap-2 ${m.remitente === 'usuario' ? 'justify-end' : 'justify-start'}`}

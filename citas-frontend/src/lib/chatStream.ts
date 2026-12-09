@@ -1,5 +1,9 @@
 import axios from 'axios'
 
+const AGENT_ORIGIN = (import.meta.env.VITE_AGENT_URL || '').replace(/\/$/, '')
+const STREAM_URL = AGENT_ORIGIN ? `${AGENT_ORIGIN}/api/chat/stream` : '/api/chat/stream'
+const SYNC_URL = AGENT_ORIGIN ? `${AGENT_ORIGIN}/api/chat` : '/api/chat'
+
 export interface StreamPayload {
   mensaje: string
   usuarioId: number | string
@@ -34,7 +38,7 @@ export async function streamChatMessage(
   }
 
   try {
-    const response = await fetch('/api/chat/stream', {
+    const response = await fetch(STREAM_URL, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
@@ -105,7 +109,7 @@ export async function streamChatMessage(
   } catch (err: any) {
     console.warn('Streaming SSE no disponible, usando fallback síncrono /api/chat:', err)
     try {
-      const res = await axios.post('/api/chat', payload, {
+      const res = await axios.post(SYNC_URL, payload, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       })
       const text = res.data.respuesta || res.data.reply || 'He procesado tu solicitud.'

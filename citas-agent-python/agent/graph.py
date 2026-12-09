@@ -10,7 +10,7 @@ from .skills.consulta_mcp_skill import consulta_mcp_skill_node
 from .skills.fuera_ambito_skill import fuera_ambito_skill_node
 from .skills.saludo_skill import saludo_skill_node
 from .state import AgentState, get_last_message
-from cache.redis_cache_manager import is_out_of_scope_query
+from cache.redis_cache_manager import is_out_of_scope_query, normalize_query_text
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ async def clasificador_node(state: AgentState) -> dict:
     if not ultimo_mensaje.strip():
         return {"intencion": "SALUDO"}
 
-    text_lower = ultimo_mensaje.lower()
+    text_lower = normalize_query_text(ultimo_mensaje)
 
     # Detección determinista inmediata de Fuera de Ámbito (< 1ms)
     if is_out_of_scope_query(ultimo_mensaje):
@@ -57,29 +57,42 @@ async def clasificador_node(state: AgentState) -> dict:
     if any(s in text_lower for s in ["humano", "persona", "asesor", "recepcionista", "operador"]):
         return {"intencion": "ASESOR"}
 
-    if any(s in text_lower for s in ["hola", "buenos dias", "buenas tardes", "buenas noches", "saludos"]):
-        if not any(k in text_lower for k in ["cita", "medico", "doctor", "horario", "turno", "especialidad", "agendar", "agenda", "reservar", "reserva", "cancelar", "cancela", "anular"]):
-            return {"intencion": "SALUDO"}
+    # Identidad del asistente y aclaraciones cortas (0ms sin llamar a LLM)
+    if any(k in text_lower for k in ["quien eres", "eres paciente", "que eres", "que haces", "como funcionas", "no entiendo", "ayuda"]):
+        logger.info(f"⚡ [Fast-Router] Identidad/ayuda detectada en 0ms: SALUDO")
+        return {"intencion": "SALUDO"}
 
-    if any(k in text_lower for k in ["chiste", "receta", "futbol", "fútbol", "politica", "política", "cancion", "canción", "poema", "cuento", "musica", "música", "pelicula", "película", "videojuego", "clima", "tiempo en"]):
-        return {"intencion": "FUERA_DE_AMBITO"}
-
-    if re.search(r"^\s*(\d+\s*[\+\-\*\/xX]\s*\d+|\bcuanto\s+es\b|\bcuánto\s+es\b|\bcalcular\b)", text_lower):
-        return {"intencion": "FUERA_DE_AMBITO"}
+    if text_lower in ["que", "como", "a ya", "aya", "ah ya", "ok", "okay", "perfecto", "listo", "ya", "entiendo", "bien", "gracias", "muchas gracias", "si", "no"]:
+        logger.info(f"⚡ [Fast-Router] Aclaración corta detectada en 0ms: SALUDO")
+        return {"intencion": "SALUDO"}
 
     # Detección determinista ultrarrápida para consultas médicas (ahorra 1.5s - 2.0s de llamada LLM extra)
     palabras_medicas = [
-        "cita", "citas", "medico", "médico", "medicos", "médicos", "doctor", "doctora", "doctores",
-        "horario", "horarios", "turno", "turnos", "disponib", "especialidad", "agenda", "agendar",
-        "reservar", "reserva", "cancelar", "cancela", "anular", "paciente", "pacientes",
+        "cita", "citas", "medico", "medicos", "doctor", "doctora", "doctores",
+        "horario", "horarios", "turno", "turnos", "disponib", "especialidad", "especialidades",
+        "servicio", "servicios", "agenda", "agendar", "reservar", "reserva",
+        "cancelar", "cancela", "anular", "paciente", "pacientes",
+        "historial", "historia clinica", "expediente",
         "cardiolog", "pediatr", "dermatolog", "traumatolog", "odontolog", "general", "ginecol",
         "auditor", "usuario", "usuarios", "dashboard", "kpi", "kpis", "reporte", "estadistica",
-        "atencion", "atención", "consultorio", "cuantas citas", "cuántas citas", "que doctores",
-        "quién atiende", "quien atiende", "servicios tienen"
+        "atencion", "atiende", "a que hora", "consultorio",
+        "cuantas citas", "que doctores", "quien atiende",
+        "servicios tienen", "roberto", "sanchez", "carlos", "gomez",
+        "sofia", "morales", "fernando", "torres", "elena", "vargas",
+        "mario", "lopez", "lucia", "ramirez"
     ]
     if any(k in text_lower for k in palabras_medicas):
         logger.info(f"⚡ [Fast-Router] Consulta médica detectada en 0ms: CONSULTA_MCP")
         return {"intencion": "CONSULTA_MCP"}
+
+    if any(s in text_lower for s in ["hola", "buenos dias", "buenas tardes", "buenas noches", "saludos"]):
+        return {"intencion": "SALUDO"}
+
+    if any(k in text_lower for k in ["chiste", "receta", "futbol", "politica", "cancion", "poema", "cuento", "musica", "pelicula", "videojuego", "clima", "tiempo en"]):
+        return {"intencion": "FUERA_DE_AMBITO"}
+
+    if re.search(r"^\s*(\d+\s*[\+\-\*\/xX]\s*\d+|\bcuanto\s+es\b|\bcalcular\b)", text_lower):
+        return {"intencion": "FUERA_DE_AMBITO"}
 
     # Si hay LLM disponible (Gemini u OpenAI), clasificar con IA
     if is_llm_available():
@@ -102,7 +115,7 @@ MENSAJE DEL USUARIO:
 Responde ÚNICAMENTE con el identificador exacto de la intención en mayúsculas (SALUDO, CONSULTA_MCP, ASESOR, FUERA_DE_AMBITO)."""
 
         try:
-            llm = get_llm(temperature=0.0, max_tokens=15)
+            llm = get_llm(temperature=0.0)
             resp = await llm.ainvoke([{"role": "user", "content": prompt}])
             intencion_raw = (resp.content if isinstance(resp.content, str) else "").strip().upper()
             intencion = None
