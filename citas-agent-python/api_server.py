@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import uvicorn
@@ -24,27 +25,34 @@ logger = logging.getLogger("api_server")
 VERSION = "3.2.0-sub-second-performance"
 
 
+async def _background_warmup():
+    """Inicializa Redis, LangGraph y MCP en segundo plano sin bloquear el puerto HTTP."""
+    try:
+        await redis_cache_manager.warmup()
+        await get_agent()
+        await mcp_client.ensure_connection()
+        logger.info("⚡ Warmup de alta velocidad completado. Pipeline listo para respuesta sub-1-segundo.")
+    except asyncio.CancelledError:
+        pass
+    except Exception as e:
+        logger.warning(f"Aviso durante inicio del agente: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     Ciclo de vida optimizado:
-    - Pre-calentamiento de FastEmbed ONNX y RediSearch (< 1ms en query 1).
-    - Compilación previa de LangGraph y conexión de persistencia Redis.
-    - Conexión del cliente MCP vía SSE.
+    Abre el puerto HTTP inmediatamente para superar healthchecks cloud (< 1s)
+    y ejecuta el pre-calentamiento de Redis, LangGraph y MCP en segundo plano.
     """
     logger.info(f"🚀 Iniciando Agente V3 ({settings.CLIENT_NAME}) versión {VERSION}...")
+    warmup_task = asyncio.create_task(_background_warmup())
     try:
-        # 1. Warmup de Caché Multicapa y ONNX FastEmbed
-        await redis_cache_manager.warmup()
-        # 2. Precargar el StateGraph de LangGraph
-        await get_agent()
-        # 3. Conectar con el servidor MCP en segundo plano
-        await mcp_client.ensure_connection()
-        logger.info("⚡ Warmup de alta velocidad completado. Pipeline listo para respuesta sub-1-segundo.")
-    except Exception as e:
-        logger.warning(f"Aviso durante inicio del agente: {e}")
-    yield
-    logger.info("🛑 Deteniendo Agente V3...")
+        yield
+    finally:
+        if not warmup_task.done():
+            warmup_task.cancel()
+        logger.info("🛑 Deteniendo Agente V3...")
 
 
 app = FastAPI(

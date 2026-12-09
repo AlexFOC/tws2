@@ -13,12 +13,109 @@ from config.settings import settings
 
 logger = logging.getLogger("redis_cache_manager")
 
-# Configuración de umbrales
+# Configuración de umbrales y motor de embeddings
 SEMANTIC_CACHE_THRESHOLD = float(os.getenv("SEMANTIC_CACHE_THRESHOLD", "0.12"))
+EMBEDDING_ENGINE = os.getenv("EMBEDDING_ENGINE", "auto").strip().lower()
 EMBEDDING_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 EMBEDDING_DIM = 384
 INDEX_NAME = "idx:semantic_cache"
 DOC_PREFIX = "sem_cache:"
+
+LIGHT_STOPWORDS = {
+    "de", "la", "el", "los", "las", "un", "una", "unos", "unas",
+    "en", "para", "por", "con", "sin", "al", "del", "a", "y", "o",
+    "que", "cual", "cuales", "como", "quien", "quienes", "me", "mi",
+    "tu", "su", "nos", "hay", "tiene", "tienen", "son", "es", "esta", "estan"
+}
+
+LIGHT_SYNONYMS = {
+    "doctor": "medico",
+    "doctora": "medico",
+    "doctores": "medico",
+    "medicos": "medico",
+    "medico": "medico",
+    "especialista": "medico",
+    "especialistas": "medico",
+    "horario": "disponibilidad",
+    "horarios": "disponibilidad",
+    "turno": "disponibilidad",
+    "turnos": "disponibilidad",
+    "cupo": "disponibilidad",
+    "cupos": "disponibilidad",
+    "disponible": "disponibilidad",
+    "disponibles": "disponibilidad",
+    "disponibilidad": "disponibilidad",
+    "atiende": "disponibilidad",
+    "atienden": "disponibilidad",
+    "trabaja": "disponibilidad",
+    "trabajan": "disponibilidad",
+    "cita": "cita",
+    "citas": "cita",
+    "consulta": "cita",
+    "consultas": "cita",
+    "especialidad": "especialidad",
+    "especialidades": "especialidad",
+    "cardiologo": "cardiologia",
+    "cardiologos": "cardiologia",
+    "pediatra": "pediatria",
+    "pediatras": "pediatria",
+    "dermatologo": "dermatologia",
+    "dermatologos": "dermatologia",
+    "traumatologo": "traumatologia",
+    "traumatologos": "traumatologia"
+}
+
+
+def _detect_low_memory_container() -> bool:
+    """Detecta entornos cloud con <= 768 MB RAM (ej. Render Free 512 MB) para evitar OOM con ONNX."""
+    if os.getenv("RENDER") or os.getenv("KOYEB_APP_NAME") or os.getenv("RAILWAY_ENVIRONMENT"):
+        return True
+    for cgroup_path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(cgroup_path, "r", encoding="utf-8") as fh:
+                raw = fh.read().strip()
+            if raw.isdigit() and int(raw) < 768 * 1024 * 1024:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _compute_light_embedding(normalized_text: str) -> np.ndarray:
+    """
+    Calcula un embedding denso de 384 dimensiones (float32 L2-normalizado)
+    usando hashing semántico con normalización clínica sin modelos pesados en RAM (0 MB extra).
+    """
+    vec = np.zeros(EMBEDDING_DIM, dtype=np.float32)
+    raw_tokens = normalized_text.split()
+    canonical = [
+        LIGHT_SYNONYMS.get(tok, tok)
+        for tok in raw_tokens
+        if tok not in LIGHT_STOPWORDS
+    ]
+    if not canonical:
+        canonical = raw_tokens or [normalized_text]
+
+    features: List[Tuple[str, float]] = []
+    for i, tok in enumerate(canonical):
+        features.append((f"w:{tok}", 2.0))
+        if i + 1 < len(canonical):
+            features.append((f"bg:{tok}_{canonical[i + 1]}", 1.5))
+        if len(tok) >= 4:
+            for j in range(len(tok) - 3):
+                features.append((f"ch4:{tok[j:j + 4]}", 0.6))
+
+    for feat, weight in features:
+        digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+        h = int.from_bytes(digest, "little")
+        idx = h % EMBEDDING_DIM
+        sign = 1.0 if ((h >> 63) & 1) == 0 else -1.0
+        vec[idx] += sign * weight
+
+    norm = float(np.linalg.norm(vec))
+    if norm > 0.0:
+        vec /= norm
+    return vec
 
 # Palabras clave de mutación estricta que NUNCA deben leerse ni guardarse en caché de respuesta
 MUTATION_KEYWORDS = [
@@ -187,6 +284,12 @@ class RedisCacheManager:
         self._redis: Optional[aioredis.Redis] = None
         self._embedding_model = None
         self._index_initialized = False
+        if EMBEDDING_ENGINE == "light":
+            self._use_light_embeddings = True
+        elif EMBEDDING_ENGINE == "onnx":
+            self._use_light_embeddings = False
+        else:
+            self._use_light_embeddings = _detect_low_memory_container()
 
     @classmethod
     def get_instance(cls) -> "RedisCacheManager":
@@ -252,9 +355,13 @@ class RedisCacheManager:
                 logger.warning(f"Aviso al crear índice RediSearch ({e}). RediSearch podría no estar activo.")
 
     async def warmup(self):
-        """Pre-calienta el modelo ONNX y la conexión Redis en el lifespan."""
+        """Pre-calienta el índice RediSearch y (si hay >=768MB RAM) el modelo ONNX."""
         try:
             await self.initialize_schema()
+            if self._use_light_embeddings:
+                _compute_light_embedding("inicializacion de centro medico")
+                logger.info("⚡ Modo Embeddings Ligero activo (0 MB extra RAM, óptimo para contenedores 512MB).")
+                return
             model = self.get_embedding_model()
             if model:
                 # Inferencia en blanco para compilar pesos en ONNX Runtime
@@ -336,6 +443,14 @@ class RedisCacheManager:
                 return vec
         except Exception as e:
             logger.debug(f"Error leyendo emb_cache: {e}")
+
+        if self._use_light_embeddings:
+            vec = _compute_light_embedding(norm)
+            try:
+                await r.setex(emb_key, 86400, vec.tobytes())
+            except Exception:
+                pass
+            return vec
 
         # Calcular mediante FastEmbed ONNX local
         model = self.get_embedding_model()
