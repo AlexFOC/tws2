@@ -172,7 +172,7 @@ class MCPClient:
                     "required": ["pacienteId"]
                 }
             ),
- x           ToolStub(
+            ToolStub(
                 "consultar_citas_agenda",
                 "Consulta las citas médicas agendadas en el centro médico por fecha (YYYY-MM-DD), médico o estado (Solo Administradores y Médicos).",
                 {
