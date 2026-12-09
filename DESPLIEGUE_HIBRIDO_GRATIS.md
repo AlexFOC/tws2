@@ -4,7 +4,7 @@ Esta guía despliega los **6 componentes completos** del sistema sin recortar fu
 
 | Servicio | Plataforma | Plan Free (Sin Tarjeta) | Límite clave |
 | :--- | :--- | :--- | :--- |
-| **1. Base de Datos (`citas-db`)** | **Aiven for MySQL** | Free Plan (1 GB RAM) | SSL obligatorio |
+| **1. Base de Datos (`citas-db`)** | **TiDB Cloud (Starter)** *(compatible MySQL)* | Free Plan ($0 permanente, **5 GiB**) | Puerto `4000` + TLS |
 | **2. Redis Stack (`citas-redis`)** | **Redis Cloud (Essentials)** | Free 30 MB (**RediSearch + RedisJSON**) | 30 conexiones |
 | **3. Backend (`citas-backend`)** | **Render** | Free Web Service (512 MB RAM) | `-Xmx300m` |
 | **4. Servidor MCP (`citas-service-mcp`)** | **Render** | Free Web Service (512 MB RAM) | `-Xmx220m` |
@@ -13,18 +13,20 @@ Esta guía despliega los **6 componentes completos** del sistema sin recortar fu
 
 ---
 
-## Paso 1: Crear MySQL 8 en Aiven (Sin Tarjeta)
-1. Ingresa a [console.aiven.io](https://console.aiven.io) y crea cuenta gratis (sin tarjeta).
-2. Clic en **Create service** → selecciona **MySQL** → Plan **Free**.
-3. Anota los datos de conexión que te entrega Aiven:
-   - **Host:** `mysql-xxxx.aivencloud.com`
-   - **Port:** (ej. `23456`)
-   - **Database:** `defaultdb`
-   - **User:** `avnadmin`
-   - **Password:** `<tu-password-aiven>`
+## Paso 1: Crear Base de Datos compatible con MySQL en TiDB Cloud ($0 Permanente, Sin Tarjeta)
+> Aiven retiró su plan gratuito de MySQL (ahora solo ofrece Developer desde \$5 con créditos temporales). **TiDB Cloud Starter** es 100% gratis, sin tarjeta y habla protocolo MySQL 8 estándar.
+
+1. Ingresa a [tidbcloud.com](https://tidbcloud.com) y regístrate con GitHub o Google (**sin tarjeta**).
+2. Clic en **Create Cluster** → selecciona **Starter (Free)** (`$0/month`) y la región más cercana (ej. `AWS us-east-1`).
+3. Haz clic en **Connect** → genera la contraseña (**Generate Password**) y anota:
+   - **Host:** `gateway01.us-east-1.prod.aws.tidbcloud.com` (similar)
+   - **Port:** `4000`
+   - **Database:** `test` (o crea `centro_medico_db`)
+   - **User:** `<tu-usuario-prefix>.root`
+   - **Password:** `<tu-password-generada>`
 4. Construye tu `DB_URL` JDBC (una sola línea):
    ```text
-   jdbc:mysql://<HOST>:<PUERTO>/defaultdb?useSSL=true&requireSSL=true&verifyServerCertificate=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+   jdbc:mysql://<HOST>:4000/test?useSSL=true&requireSSL=true&enabledTLSProtocols=TLSv1.2,TLSv1.3&serverTimezone=UTC&allowPublicKeyRetrieval=true
    ```
 
 ---
@@ -57,13 +59,13 @@ Esta guía despliega los **6 componentes completos** del sistema sin recortar fu
    - `PORT`: `8080`
    - `JAVA_TOOL_OPTIONS`: `-Xms96m -Xmx300m -XX:+UseSerialGC -Duser.timezone=America/Guayaquil`
    - `DB_POOL_SIZE`: `5`
-   - `DB_URL`: *(tu cadena JDBC de Aiven del Paso 1)*
-   - `DB_USERNAME`: `avnadmin`
-   - `DB_PASSWORD`: *(tu password de Aiven)*
+   - `DB_URL`: *(tu cadena JDBC de TiDB Cloud del Paso 1)*
+   - `DB_USERNAME`: `<tu-usuario-prefix>.root` *(el User de TiDB Cloud)*
+   - `DB_PASSWORD`: *(tu password generada en TiDB Cloud)*
    - `JWT_SECRET`: `404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970`
    - `CORS_ALLOWED_ORIGINS`: `http://localhost:*,https://*.pages.dev,https://*.vercel.app`
 4. Despliega y copia la URL resultante (ej. `https://citas-backend-xxxx.onrender.com`).
-5. *(Opcional recomendado)* Una vez que `citas-backend` muestre `Started CitasBackendApplication` en logs, conéctate a Aiven `defaultdb` con MySQL Workbench / DBeaver / CLI y ejecuta [docker/mysql/aiven_seed.sql](file:///c:/Users/Alex/Desktop/Tws2/docker/mysql/aiven_seed.sql) para cargar los 7 médicos y pacientes de prueba (`DataInitializer` ya crea admin + 1 médico + 1 paciente automáticamente).
+5. *(Opcional recomendado)* Una vez que `citas-backend` muestre `Started CitasBackendApplication` en logs, abre **SQL Editor** en TiDB Cloud (sobre la base `test`) o conéctate con DBeaver / MySQL Workbench y ejecuta [docker/mysql/aiven_seed.sql](file:///c:/Users/Alex/Desktop/Tws2/docker/mysql/aiven_seed.sql) para cargar los 7 médicos y pacientes de prueba (`DataInitializer` ya crea admin + 1 médico + 1 paciente automáticamente).
 
 ---
 
