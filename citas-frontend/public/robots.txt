@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /registro
+
+Sitemap: https://tws2.pages.dev/sitemap.xml
