@@ -3,4 +3,4 @@ Allow: /
 Allow: /login
 Allow: /registro
 
-Sitemap: https://tws2.pages.dev/sitemap.xml
+Sitemap: https://tws2-nine.vercel.app/sitemap.xml
