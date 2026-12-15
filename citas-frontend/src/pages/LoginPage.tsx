@@ -38,8 +38,8 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-4">
             <Stethoscope className="w-8 h-8 text-blue-700" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-800">Centro Médico</h1>
-          <p className="text-gray-500 text-sm mt-1">Sistema de Agendamiento de Citas</p>
+          <h1 className="text-2xl font-bold text-gray-800">DocDoc Citasweb</h1>
+          <p className="text-gray-500 text-sm mt-1">Reserva de Citas Médicas Online en Cuenca</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
