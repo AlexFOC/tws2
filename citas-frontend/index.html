@@ -8,33 +8,103 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DocDoc Citasweb | Reserva de Citas Médicas Online en Cuenca</title>
   <meta name="description"
-    content="Plataforma de agendamiento de citas médicas online y asistente inteligente en Cuenca, Ecuador. Consulta especialidades y reserva tu turno." />
+    content="DocDoc Citasweb es una plataforma de agendamiento de citas médicas online y asistente inteligente IA en Cuenca, Ecuador. Consulta especialidades, horarios disponibles y reserva tu turno." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://tws2-nine.vercel.app/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_EC" />
+  <meta property="og:site_name" content="DocDoc Citasweb" />
+  <meta property="og:title" content="DocDoc Citasweb | Reserva de Citas Médicas Online en Cuenca" />
+  <meta property="og:description"
+    content="Plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con gestión de turnos 24/7 y asistente inteligente IA." />
+  <meta property="og:url" content="https://tws2-nine.vercel.app/" />
 
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "MedicalClinic",
-      "name": "DocDoc Citasweb",
-      "url": "https://tws2-nine.vercel.app/",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "Quinuas y Angas",
-        "addressLocality": "Cuenca",
-        "postalCode": "010101",
-        "addressCountry": "EC"
-      }
+      "@graph": [
+        {
+          "@type": "MedicalClinic",
+          "name": "DocDoc Citasweb",
+          "url": "https://tws2-nine.vercel.app/",
+          "description": "Plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con asistente inteligente para encontrar especialistas y reservar turnos.",
+          "medicalSpecialty": [
+            "Cardiology",
+            "Pediatrics",
+            "Dermatology",
+            "GeneralPractice",
+            "Orthopedic"
+          ],
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Quinuas y Angas",
+            "addressLocality": "Cuenca",
+            "postalCode": "010101",
+            "addressCountry": "EC"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "¿Qué es DocDoc Citasweb?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "DocDoc Citasweb es una plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con un asistente inteligente que te ayuda a encontrar especialistas, consultar horarios disponibles y reservar tu turno en minutos."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Qué servicios ofrece DocDoc Citasweb?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Ofrece consulta médica por especialidad (Medicina General, Cardiología, Pediatría, Dermatología y Traumatología), reservas online 24/7, gestión y cancelación de turnos con calendario iCalendar y un asistente médico con IA."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Cómo agendar una cita en DocDoc Citasweb?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "1. Inicia sesión o regístrate gratis como paciente. 2. Elige la especialidad médica, el especialista y el horario disponible, o pídeselo al asistente IA. 3. Confirma tu turno al instante y gestiona tu cita desde tu calendario."
+              }
+            }
+          ]
+        }
+      ]
     }
-    </script>
+  </script>
 </head>
 
 <body>
   <div id="root">
     <main
-      style="font-family:system-ui,-apple-system,sans-serif;max-width:600px;margin:4rem auto;padding:1.5rem;text-align:center;">
-      <h1>DocDoc Citasweb - Agendamiento de Citas Médicas Online en Cuenca</h1>
-      <p>Plataforma de reserva de citas médicas en línea, especialidades y asistente inteligente en Cuenca, Ecuador.</p>
+      style="font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:3rem auto;padding:1.5rem;line-height:1.6;color:#1f2937;">
+      <h1>DocDoc Citasweb — Reserva de Citas Médicas Online en Cuenca</h1>
+      <p>Plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con un asistente inteligente que te ayuda a encontrar especialistas y reservar en minutos.</p>
+      <section>
+        <h2>¿Qué es DocDoc Citasweb?</h2>
+        <p>DocDoc Citasweb es un sistema digital para clínicas y pacientes en Cuenca que centraliza la reserva de turnos médicos, el control de horarios por consultorio y la atención mediante un asistente conversacional con IA.</p>
+      </section>
+      <section>
+        <h2>¿Qué servicios ofrece?</h2>
+        <ul>
+          <li>Consulta general y especialidades: Cardiología, Pediatría, Dermatología, Medicina General y Traumatología.</li>
+          <li>Reservas online 24/7 con disponibilidad de médicos en tiempo real.</li>
+          <li>Gestión de turnos: reprogramación, cancelación y exportación a calendario (.ics).</li>
+          <li>Asistente Médico IA para consultar horarios y agendar por chat.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>¿Cómo agendar una cita?</h2>
+        <ol>
+          <li>Regístrate o inicia sesión en DocDoc Citasweb.</li>
+          <li>Selecciona la especialidad, el médico y el horario disponible.</li>
+          <li>Confirma tu cita médica online al instante.</li>
+        </ol>
+      </section>
     </main>
   </div>
   <script type="module" src="/src/main.tsx"></script>
