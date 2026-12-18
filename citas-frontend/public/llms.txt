@@ -1,0 +1,27 @@
+# DocDoc Citasweb (Cuenca, Ecuador)
+
+> Plataforma web oficial de agendamiento de citas médicas online en Cuenca, Ecuador, con gestión de turnos en tiempo real, calendario médico y asistente inteligente IA (protocolo MCP).
+
+- **Sitio web:** https://tws2-nine.vercel.app/
+- **Guía de servicios y preguntas frecuentes:** https://tws2-nine.vercel.app/informacion
+- **Registro de pacientes:** https://tws2-nine.vercel.app/registro
+- **Ubicación:** Quinuas y Angas, Cuenca 010101, Ecuador
+- **Horario de plataforma web:** Abierto las 24 horas (24/7)
+
+## ¿Qué hace DocDoc Citasweb?
+DocDoc Citasweb (también buscado como Doc Doc Citasweb) conecta a pacientes en Cuenca con médicos especialistas sin filas ni llamadas telefónicas. Permite consultar horarios disponibles en tiempo real, reservar o cancelar citas, exportar recordatorios en formato `.ics` y usar un asistente conversacional con IA para agendar turnos.
+
+## Especialidades disponibles
+- Medicina General
+- Cardiología
+- Pediatría
+- Dermatología
+- Traumatología
+
+## Precios y tarifas
+- Registro en la plataforma web: Gratis ($0)
+- Uso del portal y Asistente Médico IA para consultar horarios o agendar citas: Gratis ($0)
+- Consulta médica presencial: El valor o arancel depende de la especialidad médica seleccionada y se informa al confirmar la cita.
+
+## Repositorio técnico oficial
+- https://github.com/AlexFOC/tws2

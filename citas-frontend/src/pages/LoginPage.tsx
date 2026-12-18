@@ -60,10 +60,19 @@ export default function LoginPage() {
                 </span>
               </h1>
               <p className="text-gray-600 text-base sm:text-lg mt-4 leading-relaxed max-w-2xl">
-                Plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con un
+                <strong>DocDoc Citasweb</strong> (también buscado como Doc Doc Citasweb) es la
+                plataforma web de agendamiento de citas médicas online en Cuenca, Ecuador, con un
                 asistente inteligente que te ayuda a encontrar especialistas, consultar horarios en
                 tiempo real y reservar tu turno en minutos.
               </p>
+              <div className="mt-4">
+                <Link
+                  to="/informacion"
+                  className="inline-flex items-center text-sm font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+                >
+                  Ver guía completa de especialidades, precios y preguntas frecuentes →
+                </Link>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
@@ -163,7 +172,7 @@ export default function LoginPage() {
         {/* Sección informativa y Preguntas Frecuentes integrada al diseño */}
         <section
           aria-labelledby="faq-docdoc"
-          className="mt-12 lg:mt-16 grid grid-cols-1 md:grid-cols-3 gap-6"
+          className="mt-12 lg:mt-16 grid grid-cols-1 md:grid-cols-2 gap-6"
         >
           <article className="bg-white/90 border border-blue-100 rounded-2xl p-6 shadow-sm">
             <h2 id="faq-docdoc" className="text-lg font-bold text-gray-900">
@@ -226,6 +235,23 @@ export default function LoginPage() {
                 <p>Recibe tu código de cita y descárgalo en tu calendario personal.</p>
               </div>
             </div>
+          </article>
+
+          <article className="bg-white/90 border border-blue-100 rounded-2xl p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-gray-900">
+              ¿Cuánto cuesta usar DocDoc Citasweb? (Precios)
+            </h2>
+            <p className="text-sm text-gray-600 mt-2.5 leading-relaxed">
+              El registro como paciente, el uso de la plataforma web y las consultas al Asistente
+              Médico IA para revisar horarios disponibles o reservar turnos son{' '}
+              <strong>totalmente gratuitos ($0)</strong>. El valor o arancel de la atención médica
+              presencial depende de la especialidad seleccionada y se informa al confirmar tu cita.
+            </p>
+            <p className="text-xs text-gray-500 mt-3">
+              <Link to="/informacion" className="text-blue-700 font-medium hover:underline">
+                Consultar detalle de especialidades, horarios y tarifas →
+              </Link>
+            </p>
           </article>
         </section>
       </main>

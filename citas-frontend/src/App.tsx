@@ -14,6 +14,7 @@ import PacientesPage from './pages/PacientesPage'
 import AuditoriaPage from './pages/AuditoriaPage'
 import UsuariosPage from './pages/UsuariosPage'
 import SeguridadAgentePage from './pages/SeguridadAgentePage'
+import InformacionPage from './pages/InformacionPage'
 import ChatWidget from './components/ChatWidget'
 
 const queryClient = new QueryClient({
@@ -79,6 +80,7 @@ function RootRouter() {
       <Routes>
         <Route path="/login" element={isAuthenticated ? <Navigate to="/" /> : <LoginPage />} />
         <Route path="/registro" element={isAuthenticated ? <Navigate to="/" /> : <RegistroPage />} />
+        <Route path="/informacion" element={<InformacionPage />} />
         <Route path="/*" element={<AppLayout />} />
       </Routes>
     </BrowserRouter>

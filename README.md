@@ -1,4 +1,6 @@
-# 🏥 Centro Médico — Sistema de Gestión Hospitalaria y Agente Inteligente MCP
+# 🏥 DocDoc Citasweb (Centro Médico) — Gestión Hospitalaria y Asistente Inteligente MCP
+
+> **Sitio oficial en producción:** [https://tws2-nine.vercel.app/](https://tws2-nine.vercel.app/) · **Guía de servicios y precios (Cuenca, Ecuador):** [https://tws2-nine.vercel.app/informacion](https://tws2-nine.vercel.app/informacion)
 
 > **Plataforma Integral de Gestión Hospitalaria y Telemedicina con Arquitectura de Microservicios Contenerizada en 5 Imágenes Docker, Backend REST en Spring Boot 3.4 (Java 21), Frontend React + TypeScript, Servidor Oficial Model Context Protocol (Spring AI WebFlux) y Agente Conversacional LangGraph (Python 3.11).**
 
