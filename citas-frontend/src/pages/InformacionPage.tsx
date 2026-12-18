@@ -14,22 +14,27 @@ import {
 const ESPECIALIDADES = [
   {
     nombre: 'Medicina General',
+    rango: '$20 – $35 USD',
     detalle: 'Atención primaria preventiva, controles de salud y orientación diagnóstica inicial.'
   },
   {
     nombre: 'Cardiología',
+    rango: '$40 – $65 USD',
     detalle: 'Evaluación cardiovascular, control de presión arterial y seguimiento cardíaco.'
   },
   {
     nombre: 'Pediatría',
+    rango: '$30 – $45 USD',
     detalle: 'Cuidado médico integral para niños, niñas y adolescentes en Cuenca.'
   },
   {
     nombre: 'Dermatología',
+    rango: '$35 – $55 USD',
     detalle: 'Diagnóstico y cuidado especializado de la piel, cabello y uñas.'
   },
   {
     nombre: 'Traumatología',
+    rango: '$40 – $60 USD',
     detalle: 'Evaluación y tratamiento de lesiones óseas, musculares y articulares.'
   }
 ]
@@ -97,12 +102,17 @@ export default function InformacionPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {ESPECIALIDADES.map(esp => (
-              <div key={esp.nombre} className="border border-blue-100 bg-blue-50/40 rounded-xl p-4">
-                <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0" />
-                  {esp.nombre}
-                </h3>
-                <p className="text-sm text-gray-600 mt-1.5">{esp.detalle}</p>
+              <div key={esp.nombre} className="border border-blue-100 bg-blue-50/40 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0" />
+                    {esp.nombre}
+                  </h3>
+                  <p className="text-sm text-gray-600 mt-1.5">{esp.detalle}</p>
+                </div>
+                <p className="text-xs font-semibold text-blue-800 bg-white border border-blue-100 rounded-lg px-2.5 py-1 mt-3 w-fit">
+                  Rango referencial: {esp.rango}
+                </p>
               </div>
             ))}
           </div>
@@ -112,11 +122,12 @@ export default function InformacionPage() {
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <article className="bg-white rounded-2xl border border-blue-100 shadow-sm p-6">
             <DollarSign className="w-6 h-6 text-blue-700 mb-2" />
-            <h2 className="text-lg font-bold text-gray-900">Precios y uso de la plataforma</h2>
+            <h2 className="text-lg font-bold text-gray-900">Precios y rangos referenciales</h2>
             <p className="text-sm text-gray-600 mt-2 leading-relaxed">
-              El registro de pacientes, el uso del portal web <strong>DocDoc Citasweb</strong> y las
-              consultas con el Asistente Médico IA son <strong>gratuitos ($0)</strong>. El arancel de
-              cada consulta médica depende de la especialidad elegida y se informa al confirmar tu cita.
+              El registro, uso del portal <strong>DocDoc Citasweb</strong> y el Asistente IA son{' '}
+              <strong>gratuitos ($0)</strong>. Las consultas médicas en Cuenca manejan rangos
+              referenciales entre <strong>$20 y $65 USD</strong> según el área de salud y el médico
+              tratante (ej. Medicina General $20–$35; Cardiología $40–$65 USD).
             </p>
           </article>
 

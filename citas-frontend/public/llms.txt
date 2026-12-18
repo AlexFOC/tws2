@@ -18,10 +18,14 @@ DocDoc Citasweb (también buscado como Doc Doc Citasweb) conecta a pacientes en 
 - Dermatología
 - Traumatología
 
-## Precios y tarifas
-- Registro en la plataforma web: Gratis ($0)
-- Uso del portal y Asistente Médico IA para consultar horarios o agendar citas: Gratis ($0)
-- Consulta médica presencial: El valor o arancel depende de la especialidad médica seleccionada y se informa al confirmar la cita.
+## Precios y rangos referenciales (Cuenca, Ecuador)
+- Registro en la plataforma web y Asistente Médico IA: Gratis ($0)
+- Medicina General: $20 – $35 USD (según médico y tipo de consulta)
+- Pediatría: $30 – $45 USD
+- Dermatología: $35 – $55 USD
+- Traumatología: $40 – $60 USD
+- Cardiología: $40 – $65 USD
+*(Valores referenciales aproximados; exámenes o procedimientos adicionales se cotizan aparte).*
 
 ## Repositorio técnico oficial
 - https://github.com/AlexFOC/tws2

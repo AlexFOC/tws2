@@ -242,11 +242,17 @@ export default function LoginPage() {
               ¿Cuánto cuesta usar DocDoc Citasweb? (Precios)
             </h2>
             <p className="text-sm text-gray-600 mt-2.5 leading-relaxed">
-              El registro como paciente, el uso de la plataforma web y las consultas al Asistente
-              Médico IA para revisar horarios disponibles o reservar turnos son{' '}
-              <strong>totalmente gratuitos ($0)</strong>. El valor o arancel de la atención médica
-              presencial depende de la especialidad seleccionada y se informa al confirmar tu cita.
+              El registro, la reserva online y el Asistente Médico IA son{' '}
+              <strong>gratuitos ($0)</strong>. En consulta presencial, los precios referenciales en
+              Cuenca varían según la especialidad y el profesional:
             </p>
+            <ul className="mt-2 space-y-1 text-xs text-gray-600">
+              <li>• <strong>Medicina General:</strong> $20 – $35 USD</li>
+              <li>• <strong>Pediatría:</strong> $30 – $45 USD</li>
+              <li>• <strong>Dermatología:</strong> $35 – $55 USD</li>
+              <li>• <strong>Traumatología:</strong> $40 – $60 USD</li>
+              <li>• <strong>Cardiología:</strong> $40 – $65 USD</li>
+            </ul>
             <p className="text-xs text-gray-500 mt-3">
               <Link to="/informacion" className="text-blue-700 font-medium hover:underline">
                 Consultar detalle de especialidades, horarios y tarifas →
