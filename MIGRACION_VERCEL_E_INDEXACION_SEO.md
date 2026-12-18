@@ -41,20 +41,24 @@
 - **URL canónica:** `<link rel="canonical" href="https://tws2-nine.vercel.app/" />`.
 - **Metadatos y Open Graph:** `<title>DocDoc Citasweb | Reserva de Citas Médicas Online en Cuenca</title>`, `<meta name="description">`, `<meta name="robots" content="index, follow" />` y etiquetas `og:type`, `og:locale` (`es_EC`), `og:site_name`, `og:title`, `og:description`, `og:url`.
 - **Marcado estructurado JSON-LD (`@graph`):**
-  - `@type: "MedicalClinic"` con nombre `DocDoc Citasweb`, URL `https://tws2-nine.vercel.app/`, especialidades médicas (`Cardiology`, `Pediatrics`, `Dermatology`, `GeneralPractice`, `Orthopedic`) y dirección física en `Quinuas y Angas`, Cuenca `010101`, `EC`.
-  - `@type: "FAQPage"` con preguntas y respuestas alineadas con la portada (`¿Qué es DocDoc Citasweb?`, `¿Qué servicios ofrece DocDoc Citasweb?`, `¿Cómo agendar una cita en DocDoc Citasweb?`).
-- **Respaldo estático en `#root`:** bloque `<main>` con `<h1>`, `<h2>`, lista de servicios y pasos de agendamiento dentro de `<div id="root">` (React lo sustituye al montar en navegador, pero permite lectura completa en analizadores HTML sin JavaScript).
+  - `@type: "MedicalClinic"` con `name: "DocDoc Citasweb"`, `alternateName: "Doc Doc Citasweb"`, URL `https://tws2-nine.vercel.app/`, `priceRange`, `openingHours` (`Mo-Su 00:00-23:59`), `sameAs` (`https://github.com/AlexFOC/tws2`), especialidades médicas (`Cardiology`, `Pediatrics`, `Dermatology`, `GeneralPractice`, `Orthopedic`) y dirección física en `Quinuas y Angas`, Cuenca `010101`, `EC`.
+  - `@type: "FAQPage"` con 4 preguntas y respuestas alineadas con la portada (`¿Qué es DocDoc Citasweb?`, `¿Qué servicios ofrece DocDoc Citasweb?`, `¿Cómo agendar una cita en DocDoc Citasweb?` y `¿Cuánto cuesta usar DocDoc Citasweb?`).
+- **Meta descripción optimizada (`139` caracteres):** acortada en el commit `9f8e8c8` para cumplir las guías de Bing y Google sin truncamiento ni errores en `URL en directo`.
+- **Respaldo estático en `#root`:** bloque `<main>` con `<h1>`, `<h2>`, lista de servicios, precios y pasos de agendamiento dentro de `<div id="root">` (React lo sustituye al montar en navegador, pero permite lectura completa en analizadores HTML sin JavaScript).
 
-### `citas-frontend/public/robots.txt` y `citas-frontend/public/sitemap.xml`
-- Actualizados en el commit `112e2e6` para referenciar exclusivamente `https://tws2-nine.vercel.app/` (`/`, `/login`, `/registro` y `Sitemap: https://tws2-nine.vercel.app/sitemap.xml`), eliminando toda referencia a `tws2.pages.dev`.
+### `citas-frontend/public/robots.txt`, `sitemap.xml` y `llms.txt`
+- Actualizados en `112e2e6` y `7a8d8ca` para referenciar exclusivamente `https://tws2-nine.vercel.app/` (`/`, `/informacion`, `/login`, `/registro`, `/llms.txt` y `Sitemap: https://tws2-nine.vercel.app/sitemap.xml`).
+- Creación de `citas-frontend/public/llms.txt` con resumen estructurado para motores de búsqueda con IA (GEO).
+- Enlace oficial a `https://tws2-nine.vercel.app/` y `/informacion` agregado en la cabecera de `README.md`.
 
-### Contenido público indexable en `citas-frontend/src/pages/LoginPage.tsx`
+### Contenido público indexable (`LoginPage.tsx` y nueva ruta `/informacion`)
 - Se rediseñó la portada inicial (`/`) manteniendo el formulario de acceso e integrando:
-  - Un único `<h1>` (*DocDoc Citasweb — Reserva de Citas Médicas Online en Cuenca*) y tarjetas resumen (*Reservas 24/7*, *Asistente Médico IA*, *Gestión de Turnos*).
-  - Sección visible de preguntas frecuentes con encabezados `<h2>` / `<h3>`: **¿Qué es DocDoc Citasweb?**, **¿Qué servicios ofrece?** (consulta general y especialidades, reservas 24/7, gestión de turnos/calendario `.ics`, Asistente IA) y **¿Cómo agendar una cita?** (pasos 1, 2 y 3).
+  - Un único `<h1>` (*DocDoc Citasweb — Reserva de Citas Médicas Online en Cuenca*), mención natural de *Doc Doc Citasweb* y tarjetas resumen (*Reservas 24/7*, *Asistente Médico IA*, *Gestión de Turnos*).
+  - Sección visible de preguntas frecuentes con encabezados `<h2>` / `<h3>`: **¿Qué es DocDoc Citasweb?**, **¿Qué servicios ofrece?** (consulta general y especialidades, reservas 24/7, gestión de turnos/calendario `.ics`, Asistente IA), **¿Cómo agendar una cita?** (pasos 1, 2 y 3) y **¿Cuánto cuesta usar DocDoc Citasweb? (Precios)**.
   - Pie de página con la dirección en Cuenca, Ecuador.
+- Creación de la ruta pública dedicada **`/informacion`** (`citas-frontend/src/pages/InformacionPage.tsx`, accesible sin iniciar sesión) con el detalle completo de especialidades, precios/tarifas, horarios, ubicación y pasos de reserva.
 
-*(Commits asociados en `main`: `112e2e6`, `73ce9e3` y `c068957`).*
+*(Commits asociados en `main`: `112e2e6`, `73ce9e3`, `c068957`, `9f8e8c8` y `7a8d8ca`).*
 
 ---
 
@@ -62,7 +66,7 @@
 
 - **Alta de propiedad:** añadida la propiedad por prefijo de URL `https://tws2-nine.vercel.app/`.
 - **Verificación:** completada mediante el método **Etiqueta HTML** leyendo el `<meta name="google-site-verification">` desplegado en Vercel.
-- **Sitemap enviado:** `/sitemap.xml` (`https://tws2-nine.vercel.app/sitemap.xml`), enviado el `16 dic 2026`, última lectura el `17 dic 2026`, estado **`Correcto`** (verde) con **3 páginas descubiertas**.
+- **Sitemap enviado:** `/sitemap.xml` (`https://tws2-nine.vercel.app/sitemap.xml`), enviado inicialmente el `16 dic 2026` (estado **`Correcto`**, 3 páginas descubiertas) y reenviado el `18 dic 2026` (*"Se ha enviado el sitemap correctamente"*) para incorporar `/informacion`.
 - **Inspección e indexación:** aunque inicialmente apareció el límite temporal de *"Cuota superada"* en el botón manual de solicitud, Google rastreó la URL automáticamente a través del sitemap.
 - **Estado final comprobado (`18 dic 2026`):**
   - **La URL está en Google**
@@ -80,10 +84,11 @@
 
 - **Importación:** propiedad `https://tws2-nine.vercel.app/` importada directamente desde Google Search Console.
 - **Estado en Índice de Bing (`18 dic 2026`):** *Detectada, pero no rastreada* (detectada el `16 Dec 2026`, estado normal en cola de rastreo tras envío reciente; Bing completará la indexación automáticamente).
-- **Prueba técnica en *URL en directo* (capturada hoy `10:13`):**
+- **Prueba técnica en *URL en directo* (actualizada `18 dic 2026, 10:40` tras `9f8e8c8`):**
   - **La URL puede ser indexada por Bing.**
+  - **No se encontraron problemas de SEO/GEO** (resueltos tanto el `<h1>` como la longitud de `<meta name="description">`).
   - **2 tipos de marcado encontrados** (`MedicalClinic` y `FAQPage`).
-  - Se resolvió el error previo de falta de `<h1>` al moverlo dentro de `#root`. *(Nota observada en la prueba en vivo tras el commit `c068957`: Bing reportó 1 aviso por longitud de la etiqueta `<meta name="description">`, actualmente de 173 caracteres; acortarla por debajo de 160 caracteres lo deja en 0 avisos).*
+  - **Indexación solicitada** enviada en vivo (`Cuota restante: 100 Direcciones URL`).
 - **Limpieza:** eliminado el sitio anterior `tws2.pages.dev`.
 
 ![Bing Webmaster Tools - Índice de Bing (Detectada, pero no rastreada)](docs/seo-capturas/06_bing_url_inspection.png)
@@ -95,10 +100,11 @@
 ## 5. Perfiles locales y sincronización
 
 - **Google Business Profile (`DocDoc Citasweb`):**
-  - Categoría visible: *Asesor médico en Cuenca*.
+  - Categoría visible: *Asesor médico en Cuenca* (categoría adicional: *Médico general*).
   - Dirección: `Quinuas y Angas, 010101 Cuenca`.
   - Horario: *Abierto las 24 horas*.
   - URL del sitio web actualizada a `https://tws2-nine.vercel.app/`.
+  - **Descripción de empresa y servicio actualizados (`18 dic 2026`):** se reemplazó la descripción anterior por un texto completo explicando qué es DocDoc Citasweb (Doc Doc Citasweb), sus especialidades en Cuenca, uso gratuito del portal/asistente IA y detalle en el servicio de citas médicas (pendiente de revisión automática habitual de Google de ~10 min, sin cambiar el nombre del negocio para no disparar re-verificación).
 - **Bing Places for Business:**
   - Sincronizado directamente desde Google mediante **Sync** (*Synced with Google*) apuntando a `https://tws2-nine.vercel.app/`.
   - Estado reportado tras la sincronización: *Pending publish* (tiempo estimado de publicación en Bing Maps: 7–12 días, con notificación por correo).
